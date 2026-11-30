@@ -1,239 +1,280 @@
-// Импорт основного пакета Flutter для виджетов
-import 'package:flutter/material.dart';
-// Импорт пакета provider для доступа к состоянию
-import 'package:provider/provider.dart';
-// Импорт провайдера заказов (управление списком заказов)
-import '../providers/order_provider.dart';
-// Импорт провайдера аутентификации (для получения токена)
-import '../providers/auth_provider.dart';
+// Экран «Мои заказы» + отправка отзыва.
+//
+// Что делает:
+//   • показывает список заказов из OrderProvider;
+//   • каждая карточка: статус-бейдж, сумма, стол, дата;
+//   • демо-кнопки «→ Готовится», «→ Готов» для смены статуса;
+//   • форма отзыва (звёзды + текст) — уходит на сервер, если авторизован.
+//
+// Заказы сюда попадают из CartScreen._placeOrder() — он вызывает
+// OrderProvider.addOrder() ДО перехода сюда. Поэтому при открытии
+// экрана заказ уже в списке.
 
-// StatefulWidget экран истории заказов (требует состояние для обновления)
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/order_provider.dart';
+import '../providers/auth_provider.dart';
+import '../services/api_service.dart';
+
 class OrdersHistoryScreen extends StatefulWidget {
+  const OrdersHistoryScreen({super.key});
+
   @override
-  _OrdersHistoryScreenState createState() => _OrdersHistoryScreenState();
+  State<OrdersHistoryScreen> createState() => _OrdersHistoryScreenState();
 }
 
-// Состояние для экрана истории заказов
 class _OrdersHistoryScreenState extends State<OrdersHistoryScreen> {
-  // Флаг, показывающий, выполняется ли обновление заказов (для индикатора)
-  bool _isRefreshing = false;
+  /// Текущая оценка (0 = не выбрана, 1..5 = выбрано).
+  /// 0 → кнопка «Отправить отзыв» заблокирована.
+  int _rating = 0;
 
-  // Приватный метод для обновления статусов всех заказов с сервера
-  Future<void> _refreshOrders() async {
-    // Получаем провайдеры (listen: false, чтобы не перестраивать виджет)
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final orderProvider = Provider.of<OrderProvider>(context, listen: false);
-    final token = authProvider.token;
+  /// Текст отзыва. dispose() обязателен — иначе утечка памяти.
+  final _reviewCtrl = TextEditingController();
 
-    // Включаем индикатор обновления
-    setState(() => _isRefreshing = true);
-
-    // Если пользователь авторизован (есть токен), обновляем статус каждого заказа
-    if (token != null) {
-      for (var order in orderProvider.orders) {
-        await orderProvider.refreshOrderStatus(order.id, token);
-      }
-    }
-
-    // Выключаем индикатор обновления
-    setState(() => _isRefreshing = false);
-  }
-
-  // Приватный метод для подтверждения отмены заказа (диалог)
-  Future<void> _confirmCancel(int orderId) async {
-    // Показываем диалог подтверждения и получаем результат (true/false)
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Отмена заказа'),
-        content: const Text('Вы уверены, что хотите отменить этот заказ?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false), // Пользователь отказался
-            child: const Text('Нет'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true), // Пользователь подтвердил
-            child: const Text('Да', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-
-    // Если пользователь подтвердил отмену
-    if (confirm == true) {
-      final orderProvider = Provider.of<OrderProvider>(context, listen: false);
-      orderProvider.cancelOrder(orderId); // Отменяем заказ через провайдер
-      // Показываем уведомление об успехе
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Заказ отменён')),
-      );
-    }
+  @override
+  void dispose() {
+    _reviewCtrl.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Получаем доступ к провайдеру заказов (автоматическое обновление UI)
-    final orderProvider = Provider.of<OrderProvider>(context);
-    final orders = orderProvider.orders; // Список заказов
+    // Подписка: при добавлении/смене статуса заказа экран обновится.
+    // Именно поэтому после обновления статуса через _demoStatusButton
+    // карточка сразу показывает новый цвет и бейдж.
+    final orders = context.watch<OrderProvider>().orders;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Мои заказы'),
-        centerTitle: true,
-        backgroundColor: const Color(0xFF1B4332), // Фирменный тёмно-зелёный цвет
-      ),
-      body: RefreshIndicator(
-        // Позволяет обновлять список свайпом вниз
-        onRefresh: _refreshOrders,
-        // Если список заказов пуст — показываем информационное сообщение
-        child: orders.isEmpty
-            ? const Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.history, size: 64, color: Colors.grey),
-              SizedBox(height: 16),
-              Text('У вас пока нет заказов', style: TextStyle(fontSize: 16, color: Colors.grey)),
-            ],
+      appBar: AppBar(title: const Text('Мои заказы')),
+
+      // Пустое состояние
+      // Понятный текст вместо пустого экрана.
+      // Появляется, если пользователь зашёл в историю до оформления заказа.
+      body: orders.isEmpty
+          ? const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Заказов пока нет.\nОформите что-нибудь в меню.',
+            textAlign: TextAlign.center,
           ),
-        )
-            : ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: orders.length,
-          itemBuilder: (context, index) {
-            final order = orders[index];
-            return _buildOrderCard(order); // Строим карточку заказа
-          },
         ),
+      )
+          : ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          // Карточки заказов
+          // Новые заказы сверху — потому что OrderProvider.addOrder
+          // вставляет через insert(0). Значит, только что оформленный
+          // заказ будет первым в списке.
+          ...orders.map(_orderCard),
+
+          const SizedBox(height: 18),
+
+          // Блок отзыва
+          const Text(
+            'Оставьте отзыв',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          // Звёзды: 5 иконок, тап по любой устанавливает рейтинг.
+          // _rating = i + 1, потому что i с нуля.
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              5,
+                  (i) => IconButton(
+                onPressed: () =>
+                    setState(() => _rating = i + 1),
+                icon: Icon(
+                  Icons.star,
+                  color: i < _rating
+                      ? const Color(0xFFFFD35A) // золотой
+                      : Colors.grey.shade300,   // серый
+                  size: 32,
+                ),
+              ),
+            ),
+          ),
+
+          // Текст отзыва — многострочный
+          TextField(
+            controller: _reviewCtrl,
+            maxLines: 3,
+            decoration:
+            const InputDecoration(hintText: 'Ваш отзыв...'),
+          ),
+          const SizedBox(height: 10),
+
+          // Кнопка заблокирована, пока _rating == 0
+          FilledButton(
+            onPressed: _rating == 0 ? null : _submitReview,
+            child: const Text('Отправить отзыв'),
+          ),
+        ],
       ),
     );
   }
 
-  // Приватный метод для построения карточки заказа
-  Widget _buildOrderCard(OrderInfo order) {
-    // Извлекаем данные из объекта заказа
-    final status = order.status;
-    final total = order.totalPrice;
-    final table = order.tableNumber;
-    final date = order.createdAt;
+  // Карточка заказа.
+  // Содержит: бейдж статуса, номер, сумму, стол, дату и демо-кнопки
+  // смены статуса (если заказ активен).
 
-    // Цвета для разных статусов заказа (фон бейджа)
-    final Map<String, Color> statusColors = {
-      'новый': const Color(0xFFFFD166),      // Жёлтый
-      'готовится': Colors.blue,              // Синий
-      'готов': Colors.green,                 // Зелёный
-      'выдан': Colors.purple,                // Фиолетовый
-      'отменён': Colors.red,                 // Красный
-    };
-
-    // Иконки (эмодзи) для статусов
-    final Map<String, String> statusIcons = {
-      'новый': '🟡',
-      'готовится': '🔵',
-      'готов': '✅',
-      'выдан': '🎁',
-      'отменён': '❌',
-    };
+  Widget _orderCard(OrderInfo o) {
+    final statusColor = _statusColor(o.status);
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      elevation: 4, // Тень
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Верхняя строка: номер заказа и статус
+            // Статус-бейдж + номер заказа
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Блок с иконкой и номером заказа
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1B4332).withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(Icons.receipt_long, color: Color(0xFF1B4332)),
-                    ),
-                    const SizedBox(width: 12),
-                    Text('Заказ №${order.id}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                // Бейдж со статусом
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: statusColors[status]?.withOpacity(0.2) ?? Colors.grey.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(20),
+                    color: statusColor.withOpacity(0.15), // полупрозрачный
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(statusIcons[status] ?? '📋', style: const TextStyle(fontSize: 14)),
-                      const SizedBox(width: 4),
-                      Text(
-                        status.toUpperCase(), // Статус заглавными буквами
-                        style: TextStyle(
-                          color: statusColors[status] ?? Colors.grey,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    o.status,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            // Строка с информацией о столе и времени
-            Row(
-              children: [
-                const Icon(Icons.table_restaurant, size: 16, color: Colors.grey),
-                const SizedBox(width: 6),
-                Text('Стол $table', style: TextStyle(color: Colors.grey.shade600)),
-                const SizedBox(width: 20),
-                const Icon(Icons.access_time, size: 16, color: Colors.grey),
-                const SizedBox(width: 6),
+                const Spacer(),
                 Text(
-                  '${date.day}.${date.month}.${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}',
-                  style: TextStyle(color: Colors.grey.shade600),
+                  '№${o.id}',
+                  style: const TextStyle(
+                      color: Color(0xFF817C82), fontSize: 12),
                 ),
               ],
             ),
-            const Divider(height: 24, color: Colors.grey), // Разделитель
-            // Итоговая сумма
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Итого', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-                Text(
-                  '$total ₽',
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF1B4332)),
-                ),
-              ],
+            const SizedBox(height: 10),
+
+            // Сумма
+            Text(
+              '${o.totalPrice.toStringAsFixed(0)} ₽',
+              style: const TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.bold),
             ),
-            // Кнопка отмены заказа (показывается только для неотменённых заказов)
-            if (status != 'отменён') ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => _confirmCancel(order.id),
-                  icon: const Icon(Icons.cancel, size: 18),
-                  label: const Text('Отменить заказ'),
-                  style: TextButton.styleFrom(foregroundColor: Colors.red),
-                ),
+            const SizedBox(height: 4),
+
+            // Стол и дата
+            Text(
+              'Стол ${o.tableNumber} · ${_fmtDate(o.createdAt)}',
+              style: const TextStyle(
+                  color: Color(0xFF817C82), fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+
+            // Демо-кнопки смены статуса
+            // Показываются только для активных заказов (не отменён/не выдан).
+
+            if (o.status != 'отменён' && o.status != 'выдан')
+              Row(
+                children: [
+                  _demoStatusButton(o, 'Готовится'),
+                  const SizedBox(width: 8),
+                  _demoStatusButton(o, 'Готов'),
+                ],
               ),
-            ],
           ],
         ),
       ),
     );
+  }
+
+  // Демо-кнопка смены статуса. Вызывает OrderProvider.updateOrderStatus,
+  // который заменяет OrderInfo в списке и делает notifyListeners() →
+  // этот же экран перестраивается → бейдж обновляется.
+  Widget _demoStatusButton(OrderInfo o, String status) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      ),
+      onPressed: () => context
+          .read<OrderProvider>()
+          .updateOrderStatus(o.id, status),
+      child: Text('→ $status', style: const TextStyle(fontSize: 12)),
+    );
+  }
+
+  // Цвет бейджа по статусу. Возвращает Material Color,
+  // который используется и для текста, и для фона (через .withOpacity).
+  Color _statusColor(String s) {
+    switch (s) {
+      case 'Принят':
+        return Colors.blue;
+      case 'Готовится':
+        return Colors.orange;
+      case 'Готов':
+        return Colors.green;
+      case 'выдан':
+        return Colors.grey;
+      case 'отменён':
+        return Colors.red;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  // Форматирование даты: 'дд.мм.гггг чч:мм'.
+  // `two()` — добавление ведущего нуля для 1..9 → '01'..'09'.
+  String _fmtDate(DateTime d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.day)}.${two(d.month)}.${d.year} '
+        '${two(d.hour)}:${two(d.minute)}';
+  }
+
+
+  // Отправка отзыва.
+  //
+  // Логика:
+  //   1) Если пользователь авторизован и есть заказы — отправляем
+  //      на сервер (POST /reviews/) для ПЕРВОГО заказа в списке
+  //      (самый свежий). Если не авторизован — только локально.
+  //   2) Сбрасываем форму (звёзды → 0, текст → пусто).
+
+  Future<void> _submitReview() async {
+    final auth = context.read<AuthProvider>();
+    final orders = context.read<OrderProvider>().orders;
+
+    if (auth.isAuthenticated &&
+        auth.token != null &&
+        orders.isNotEmpty) {
+      try {
+        await ApiService.submitReview(
+          orders.first.id, // самый свежий заказ (insert(0))
+          _rating,
+          _reviewCtrl.text,
+          auth.token!,
+        );
+      } catch (_) {
+      }
+    }
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Спасибо за отзыв!')),
+    );
+
+    // Сброс формы
+    setState(() {
+      _rating = 0;
+      _reviewCtrl.clear();
+    });
   }
 }

@@ -1,170 +1,189 @@
-//Точка входа. Настройка темы, провайдеров (CartProvider, AuthProvider), маршрутизация (/, /home, /survey, /recommendations, /cart, /login и т.д.).
+// Точка входа в приложение.
+//
+// Что делает:
+//   • инициализирует Flutter (ensureInitialized);
+//   • загружает сохранённый URL бэкенда (ApiService.loadBaseUrl);
+//   • регистрирует провайдеры (CartProvider, OrderProvider, AuthProvider, PreferenceProvider);
+//   • настраивает тему Material 3 (палитра, карточки, кнопки, инпуты);
+//   • настраивает маршруты (routes) с параметрами для /dish_detail и /recommendations;
+//   • выбирает initialRoute в зависимости от авторизации.
 
-// Импорт основного пакета Flutter
 import 'package:flutter/material.dart';
-// Импорт пакета provider для управления состоянием
 import 'package:provider/provider.dart';
 
-// Импорт провайдеров состояния
-import 'providers/cart_provider.dart';      // Управление корзиной
-import 'providers/auth_provider.dart';      // Управление аутентификацией
+// Провайдеры состояния
+import 'providers/cart_provider.dart';         // корзина
+import 'providers/auth_provider.dart';         // вход/токен
+import 'providers/order_provider.dart';        // заказы (история)
+import 'providers/preference_provider.dart';   // анкета (возраст, аллергии, диета)
 
-// Импорт экранов приложения
-import 'screens/role_screen.dart';           // Экран выбора роли (гость/аккаунт)
-import 'screens/survey_screen.dart';         // Экран опроса настроек
-import 'screens/recommendations_screen.dart'; // Экран рекомендаций
-import 'screens/cart_screen.dart';           // Экран корзины
-import 'screens/login_screen.dart';          // Экран входа
-import 'screens/register_screen.dart';       // Экран регистрации
-import 'screens/profile_screen.dart';        // Экран профиля
-import 'screens/home_screen.dart';           // Главный экран
-import 'screens/menu_screen.dart';           // Экран меню
-import 'screens/orders_history_screen.dart'; // Экран истории заказов
-import 'screens/dish_detail_screen.dart';    // Экран деталей блюда
+// Сервис API (нужен для loadBaseUrl)
+import 'services/api_service.dart';
 
-// Импорт модели блюда (для передачи аргументов)
+// Экраны
+import 'screens/role_screen.dart';             // '/'
+import 'screens/survey_screen.dart';           // '/survey'
+import 'screens/recommendations_screen.dart';  // '/recommendations'
+import 'screens/cart_screen.dart';             // '/cart'
+import 'screens/login_screen.dart';            // '/login'
+import 'screens/register_screen.dart';         // '/register'
+import 'screens/profile_screen.dart';          // '/profile'
+import 'screens/home_screen.dart';             // '/home'
+import 'screens/menu_screen.dart';             // '/menu'
+import 'screens/bar_screen.dart';              // '/bar'
+import 'screens/orders_history_screen.dart';   // '/orders'
+import 'screens/dish_detail_screen.dart';      // '/dish_detail'
+
+// Модель Dish (для аргумента /dish_detail)
 import 'models/dish.dart';
-import 'providers/order_provider.dart';
-// Точка входа в приложение
-void main() {
-  runApp(MyApp()); // Запускаем главный виджет приложения
+
+// main() — асинхронный, потому что loadBaseUrl() читает SharedPreferences.
+// WidgetsFlutterBinding.ensureInitialized() обязателен, если используем
+// плагины (shared_preferences) ДО runApp().
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Загружаем сохранённый URL бэкенда.
+  // Если пользователь менял URL ранее — подхватится он.
+  // Если нет — остаётся дефолт http://127.0.0.1:8000.
+  await ApiService.loadBaseUrl();
+
+  runApp(const MyApp());
 }
 
-// Главный виджет приложения
 class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
-    // MultiProvider предоставляет несколько провайдеров всему дереву виджетов
+    // MultiProvider
+    // Провайдеры доступны всему дереву виджетов.
+    // create вызывается один раз при первом обращении.
     return MultiProvider(
       providers: [
-        // Провайдер корзины (отслеживает изменения состояния корзины)
-        ChangeNotifierProvider(create: (context) => CartProvider()),
-
-        ChangeNotifierProvider(create: (context) => OrderProvider()),
-
-        // Провайдер аутентификации (отслеживает состояние авторизации)
-        ChangeNotifierProvider(create: (context) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => CartProvider()),
+        ChangeNotifierProvider(create: (_) => OrderProvider()),
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => PreferenceProvider()),
       ],
 
-      // Consumer подписывается на изменения AuthProvider
-      // При изменении состояния аутентификации перестраивает MaterialApp
+      //  Consumer<AuthProvider> ─
+      // При изменении состояния аутентификации (вход/выход) весь
+      // MaterialApp перестраивается. Это нужно, чтобы initialRoute
+      // корректно выбирался: гость → '/', авторизованный → '/home'.
       child: Consumer<AuthProvider>(
-        builder: (context, authProvider, _) {
+        builder: (context, auth, _) {
           return MaterialApp(
-            title: 'Ресторан', // Название приложения
+            title: 'Ресторан',
+            debugShowCheckedModeBanner: false,
 
-            // НАСТРОЙКА ТЕМЫ ПРИЛОЖЕНИЯ
+            // Тема Material 3
             theme: ThemeData(
-              brightness: Brightness.light,        // Светлая тема
-              primaryColor: const Color(0xFF1B4332), // Основной цвет (тёмно-зелёный)
-              hintColor: const Color(0xFFFFD166),    // Акцентный цвет (золотистый)
-              scaffoldBackgroundColor: const Color(0xFFE8D5F5), // Фон экранов
-              fontFamily: 'Poppins',                 // Шрифт (должен быть добавлен в pubspec.yaml)
-              useMaterial3: true,                   // Использовать Material Design 3
+              useMaterial3: true,
+              brightness: Brightness.light,
 
+              // Основные цвета
+              primaryColor: const Color(0xFF1B4332),       // тёмно-зелёный
+              scaffoldBackgroundColor: const Color(0xFFFBF7EC), // кремовый фон
 
-              // Стиль верхней панели (AppBar)
+              // Цветовая схема (генерируется из seed)
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: const Color(0xFF1B4332),
+              ),
+
+              // AppBar
               appBarTheme: const AppBarTheme(
-                elevation: 0,                        // Убираем тень
-                centerTitle: true,                   // Заголовок по центру
-                backgroundColor: Color(0xFF1B4332),  // Цвет фона
-                foregroundColor: Colors.white,       // Цвет текста и иконок
-                titleTextStyle: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1,                  // Межбуквенный интервал
-                ),
+                elevation: 0,                              // без тени
+                centerTitle: true,                         // заголовок по центру
+                backgroundColor: Color(0xFF1B4332),
+                foregroundColor: Colors.white,
               ),
 
-              // Стиль карточек
+              // Карточки
+              // Применяется ко всем Card в приложении:
+              //   • DishCard;
+              //   • карточки заказов;
+              //   • карточки статистики.
               cardTheme: CardThemeData(
-                elevation: 4,
+                elevation: 2,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20), // Скруглённые углы
+                  borderRadius: BorderRadius.circular(18),
                 ),
-                clipBehavior: Clip.antiAlias,        // Обрезаем содержимое по форме
+                clipBehavior: Clip.antiAlias, // обрезает содержимое по скруглению
               ),
 
-              // Стиль кнопок
+              // ElevatedButton
+              // Скруглённые «pill»-кнопки.
               elevatedButtonTheme: ElevatedButtonThemeData(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF1B4332),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 24, vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(30),
                   ),
-                  elevation: 2,
                 ),
               ),
 
-              // Стиль полей ввода
+              // Поля ввода
+              // Белые заливки, скругления, без рамок (только при фокусе).
               inputDecorationTheme: InputDecorationTheme(
-                filled: true,                        // Заливка фона
-                fillColor: Colors.white,             // Цвет заливки
+                filled: true,
+                fillColor: Colors.white,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,       // Убираем рамку
+                  borderSide: BorderSide.none,
                 ),
-                enabledBorder: OutlineInputBorder(   // Рамка в обычном состоянии
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: Colors.grey.shade200),
-                ),
-                focusedBorder: OutlineInputBorder(   // Рамка при фокусе
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: Color(0xFF1B4332), width: 2),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              ),
-
-              // Стиль нижней навигационной панели
-              bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-                backgroundColor: Color(0xFFFFD166),
-                selectedItemColor: Color(0xFF1B4332),
-                unselectedItemColor: Colors.grey,
-                type: BottomNavigationBarType.fixed, // Всегда показывать иконки
-                elevation: 8,
+                contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 20, vertical: 16),
               ),
             ),
 
-            // Начальный маршрут: если пользователь авторизован → на главный экран
-            // Если нет → на экран выбора роли
-            initialRoute: authProvider.isAuthenticated ? '/home' : '/',
+            // Начальный маршрут
+            // Авторизован → сразу хаб (не показывать онбординг повторно).
+            // Гость → '/' (RoleScreen — выбор категории визита).
+            initialRoute: auth.isAuthenticated ? '/home' : '/',
 
-            //ТАБЛИЦА МАРШРУТОВ
+            // Маршруты
+
             routes: {
-              '/': (context) => RoleScreen(),                    // Экран выбора роли
-              '/home': (context) => HomeScreen(),                // Главный экран
-              '/survey': (context) => SurveyScreen(),            // Опрос (аллергии и ограничения)
-              '/cart': (context) => CartScreen(),                // Корзина
-              '/login': (context) => LoginScreen(),              // Вход
-              '/register': (context) => RegisterScreen(),        // Регистрация
-              '/profile': (context) => ProfileScreen(),          // Профиль пользователя
-              '/menu': (context) => MenuScreen(),                // Меню блюд
-              '/orders': (context) => OrdersHistoryScreen(),     // История заказов
+              '/': (_) => const RoleScreen(),
+              '/home': (_) => const HomeScreen(),
+              '/survey': (_) => const SurveyScreen(),
+              '/cart': (_) => const CartScreen(),
+              '/login': (_) => const LoginScreen(),
+              '/register': (_) => const RegisterScreen(),
+              '/profile': (_) => const ProfileScreen(),
+              '/menu': (_) => const MenuScreen(),
+              '/bar': (_) => const BarScreen(),
+              '/orders': (_) => const OrdersHistoryScreen(),
 
-              // Маршрут с параметром (передаём объект Dish)
-              '/dish_detail': (context) {
-                // Извлекаем аргументы из маршрута (объект блюда)
-                final dish = ModalRoute.of(context)!.settings.arguments as Dish;
+              // Параметрические маршруты
+              // Аргументы передаются через:
+              //   Navigator.pushNamed(context, '/dish_detail', arguments: dish)
+              //   → ModalRoute.of(ctx)!.settings.arguments as Dish
+
+              '/dish_detail': (ctx) {
+                final dish =
+                ModalRoute.of(ctx)!.settings.arguments as Dish;
                 return DishDetailScreen(dish: dish);
               },
 
-              // Маршрут с параметрами для рекомендаций
-              '/recommendations': (context) {
-                // Извлекаем словарь с параметрами
-                final args = ModalRoute.of(context)!.settings.arguments as Map;
-
-                // Преобразуем списки в нужный тип
-                final tags = (args['tags'] as List<dynamic>?)?.cast<String>() ?? [];
-                final allergies = (args['allergies'] as List<dynamic>?)?.cast<String>() ?? [];
-                final restrictions = (args['restrictions'] as List<dynamic>?)?.cast<String>() ?? [];
-
-                // Возвращаем экран рекомендаций с переданными параметрами
+              // /recommendations получает Map с тремя списками.
+              // `as List?` + `?.cast<String>()` — безопасный парсинг:
+              //   • если поле не передано → пустой список;
+              //   • если пришёл List<dynamic> → приводим к List<String>.
+              '/recommendations': (ctx) {
+                final args =
+                ModalRoute.of(ctx)!.settings.arguments as Map;
                 return RecommendationsScreen(
-                  tags: tags,
-                  allergies: allergies,
-                  restrictions: restrictions,
+                  tags: (args['tags'] as List?)?.cast<String>() ?? [],
+                  allergies:
+                  (args['allergies'] as List?)?.cast<String>() ?? [],
+                  restrictions:
+                  (args['restrictions'] as List?)?.cast<String>() ?? [],
                 );
               },
             },

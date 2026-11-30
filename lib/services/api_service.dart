@@ -1,32 +1,33 @@
-// Класс для всех HTTP-запросов к бэкенду: получение блюд, рекомендаций,
-// регистрация/вход, создание заказа, регистрация гостя и т.д.
+// Сервис API — единая точка всех HTTP-запросов к бэкенду.
+// Что делает:
+//   • хранит baseUrl (можно менять через setBaseUrl);
+//   • авторизация: register, login, registerGuest;
+//   • меню: getAllDishes, getCategories, getAllDrinks;
+//   • рекомендации: getRecommendations;
+//   • заказы: createOrder, getOrderDetails, getUserOrders, updateGuestOrder;
+//   • оплата: getPaymentQrCode, payOrder;
+//   • отзывы: submitReview.
 
-// Импорт пакета для кодирования/декодирования JSON
-import 'dart:convert';
-// Импорт пакета для HTTP-запросов
-import 'package:http/http.dart' as http;
-// Импорт модели блюда
-import '../models/dish.dart';
-// Импорт модели запроса рекомендаций
-import '../models/recommendation_request.dart';
-// Импорт моделей аутентификации (AuthResponse, RegisterRequest, LoginRequest, GuestRegisterRequest)
-import '../models/auth_request.dart';
-// Импорт модели позиции корзины
-import '../models/cart_item.dart';
-// Импорт для работы с локальным хранилищем (URL сервера)
+import 'dart:convert';                          // jsonEncode/jsonDecode
+import 'package:http/http.dart' as http;        // GET/POST/PUT
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/material.dart';         // debugPrint
 
-// Класс для работы с API-запросами к серверу
-// Содержит статические методы
+import '../models/dish.dart';
+import '../models/recommendation_request.dart';
+import '../models/auth_request.dart';
+import '../models/cart_item.dart';
+
 class ApiService {
-  // Базовый URL сервера (по умолчанию локальный, но может быть изменён пользователем)
+  // Базовый URL
+  // По умолчанию — localhost (эмулятор Android, Windows, Linux).
+
   static String _baseUrl = 'http://127.0.0.1:8000';
 
-  // Геттер для доступа к текущему базовому URL (только чтение)
   static String get baseUrl => _baseUrl;
 
-  // Загрузка сохранённого URL из SharedPreferences при инициализации
-  // Этот метод нужно вызвать один раз в main() до выполнения любых запросов
+  /// Загрузка сохранённого URL из SharedPreferences.
+  /// Вызывается один раз в main() перед runApp().
   static Future<void> loadBaseUrl() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString('server_url');
@@ -35,61 +36,60 @@ class ApiService {
     }
   }
 
-  // Сохранение нового URL в SharedPreferences и обновление текущего значения
+  /// Изменение baseUrl на лету (из настроек или после логина).
+  /// Сохраняется в SharedPreferences — переживает перезапуск.
   static Future<void> setBaseUrl(String url) async {
     _baseUrl = url;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('server_url', url);
   }
 
-  /// Метод для получения рекомендаций блюд на основе предпочтений пользователя
-  /// Параметры:
-  ///   tags - список предпочитаемых тегов (например, ["острое", "диетическое"])
-  ///   allergies - список аллергий (исключаются блюда с этими аллергенами)
-  ///   restrictions - список диетических ограничений (например, "веганство")
-  /// Возвращает: Future<List<Dish>> список рекомендованных блюд
-  /// Выбрасывает исключение при ошибке HTTP или парсинга
+  // Рекомендации
+
+  /// POST /recommendations
+  /// Отправляет предпочтения, получает список блюд.
+
   static Future<List<Dish>> getRecommendations({
     required List<String> tags,
     required List<String> allergies,
     required List<String> restrictions,
   }) async {
-    // Формируем тело запроса из модели RecommendationRequest
     final request = RecommendationRequest(
       tags: tags,
       allergies: allergies,
       restrictions: restrictions,
     );
 
-    // Отправляем POST-запрос на эндпоинт /recommendations
     final response = await http.post(
       Uri.parse('$baseUrl/recommendations'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode(request.toJson()),
     );
 
-    // Отладочный вывод в консоль (помогает при отладке)
-    print(' getRecommendations status: ${response.statusCode}, body: ${response.body}');
+    debugPrint('getRecommendations: ${response.statusCode} ${response.body}');
 
     if (response.statusCode == 200) {
-      // Парсим JSON-ответ
       final data = jsonDecode(response.body);
       final items = data['items'] as List;
-      // Преобразуем каждый элемент в объект Dish
+      // Каждый item парсится как Dish — но price будет 0,
+      // потому что в JSON нет 'price'. См. RecommendationsScreen._enrich.
       return items.map((item) => Dish.fromJson(item)).toList();
     } else {
-      throw Exception('Failed to load recommendations: ${response.statusCode}');
+      throw Exception(
+          'Failed to load recommendations: ${response.statusCode}');
     }
   }
 
-  /// Метод для получения всех блюд из меню (админский эндпоинт)
-  /// Возвращает: Future<List<Dish>> полный список блюд
+  // Меню
+
+  /// GET /admin/dishes — полный список блюд.
+  /// Используется в MenuScreen, BarScreen (фильтр по categoryName == 'Бар')
+  /// и RecommendationsScreen._enrich (для обогащения рекомендаций ценой).
   static Future<List<Dish>> getAllDishes() async {
     final response = await http.get(
       Uri.parse('$_baseUrl/admin/dishes'),
       headers: {'Content-Type': 'application/json'},
     );
-
     if (response.statusCode == 200) {
       final List<dynamic> data = jsonDecode(response.body);
       return data.map((json) => Dish.fromJson(json)).toList();
@@ -98,13 +98,13 @@ class ApiService {
     }
   }
 
-  /// Регистрация нового пользователя
-  /// Параметры:
-  ///   email - электронная почта
-  ///   password - пароль
-  ///   birthDate - опциональная дата рождения в формате YYYY-MM-DD
-  /// Возвращает: Future<AuthResponse> объект с токеном, userId и другой информацией
-  static Future<AuthResponse> register(String email, String password, {String? birthDate}) async {
+  // Аутентификация
+
+  /// POST /auth/register — регистрация пользователя.
+  /// При 200 — AuthResponse (токен + userId).
+
+  static Future<AuthResponse> register(String email, String password,
+      {String? birthDate}) async {
     final response = await http.post(
       Uri.parse('$_baseUrl/auth/register'),
       headers: {'Content-Type': 'application/json'},
@@ -114,7 +114,6 @@ class ApiService {
         'birth_date': birthDate,
       }),
     );
-
     if (response.statusCode == 200) {
       return AuthResponse.fromJson(jsonDecode(response.body));
     } else {
@@ -123,16 +122,14 @@ class ApiService {
     }
   }
 
-  /// Вход пользователя в систему
-  /// Параметры: email, password
-  /// Возвращает: Future<AuthResponse> объект с токеном доступа
+  /// POST /auth/login — вход.
+
   static Future<AuthResponse> login(String email, String password) async {
     final response = await http.post(
       Uri.parse('$_baseUrl/auth/login'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'email': email, 'password': password}),
     );
-
     if (response.statusCode == 200) {
       return AuthResponse.fromJson(jsonDecode(response.body));
     } else {
@@ -140,8 +137,9 @@ class ApiService {
     }
   }
 
-  /// Обновление даты рождения пользователя (требует токен авторизации)
-  /// Параметры: birthDate - новая дата рождения, token - JWT токен
+  /// PUT /user/profile — обновление даты рождения.
+  /// Используется, если пользователь залогинен и меняет дату в профиле.
+  /// Сейчас в UI не вызывается, но готово к использованию.
   static Future<bool> updateBirthDate(String birthDate, String token) async {
     final response = await http.put(
       Uri.parse('$_baseUrl/user/profile'),
@@ -151,25 +149,19 @@ class ApiService {
       },
       body: jsonEncode({'birth_date': birthDate}),
     );
-
-    if (response.statusCode == 200) {
-      return true;
-    } else {
-      throw Exception('Failed to update birth date: ${response.statusCode}');
-    }
+    return response.statusCode == 200;
   }
 
-  /// Регистрация гостя (без создания полноценного аккаунта)
-  /// Используется для персонализации рекомендаций и создания заказа
-  /// Параметры: request - объект GuestRegisterRequest
-  /// Возвращает: Map<String, dynamic> с данными гостя (например, guest_id)
-  static Future<Map<String, dynamic>> registerGuest(GuestRegisterRequest request) async {
+  /// POST /mobile/guest/register — регистрация гостя без аккаунта.
+  /// Возвращает Map с данными гостя (guest_id, db_order_id и т.д.).
+  /// Используется в сценарии «гость за столиком».
+  static Future<Map<String, dynamic>> registerGuest(
+      GuestRegisterRequest request) async {
     final response = await http.post(
       Uri.parse('$_baseUrl/mobile/guest/register'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode(request.toJson()),
     );
-
     if (response.statusCode == 200) {
       return jsonDecode(response.body);
     } else {
@@ -178,35 +170,36 @@ class ApiService {
     }
   }
 
-  /// Получение списка категорий блюд (админский эндпоинт)
+  // Категории и напитки
+
+  /// GET /admin/categories — список категорий.
+
   static Future<List<dynamic>> getCategories() async {
     final response = await http.get(
       Uri.parse('$_baseUrl/admin/categories'),
       headers: {'Content-Type': 'application/json'},
     );
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to load categories');
-    }
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    throw Exception('Failed to load categories');
   }
 
-  /// Получение всех напитков (барная карта) - админский эндпоинт
+  /// GET /admin/bar-items — напитки бара отдельным эндпоинтом.
+  /// Сейчас BarScreen использует getAllDishes + фильтр по категории.
+
   static Future<List<dynamic>> getAllDrinks() async {
     final response = await http.get(
       Uri.parse('$_baseUrl/admin/bar-items'),
       headers: {'Content-Type': 'application/json'},
     );
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to load drinks');
-    }
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    throw Exception('Failed to load drinks');
   }
 
-  /// Получение истории заказов авторизованного пользователя
-  /// Параметры: token - JWT токен пользователя
-  /// Возвращает: List<dynamic> список заказов в JSON-формате
+  // Заказы
+
+  /// GET /orders/ — история заказов авторизованного пользователя.
+  /// Сейчас в UI не используется (OrderProvider хранит заказы в памяти).
+  /// Пригодится для «синхронизации истории» после логина.
   static Future<List<dynamic>> getUserOrders(String token) async {
     final response = await http.get(
       Uri.parse('$_baseUrl/orders/'),
@@ -215,27 +208,24 @@ class ApiService {
         'Authorization': 'Bearer $token',
       },
     );
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to load orders: ${response.statusCode}');
-    }
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    throw Exception('Failed to load orders: ${response.statusCode}');
   }
 
-  /// Создание заказа для авторизованного пользователя
-  /// Параметры:
-  ///   items - список позиций в корзине (CartItem)
-  ///   tableNumber - номер стола
-  ///   token - JWT токен пользователя
-  ///   userId - ID пользователя
-  /// Возвращает: Map<String, dynamic> с данными созданного заказа (включая orderId)
+  /// POST /orders/ — создание заказа (только для авторизованных).
+  ///
+  /// Из items берём только dish.id — это упрощение.
+  /// Если сервер должен учитывать количество, надо отправлять:
+  ///   [{dish_id: 1, quantity: 2}, …]
+  /// или dish_ids: [1, 1, 3] (id повторяется по количеству).
+  /// Сейчас шлём уникальные id — сервер сам решает, как обрабатывать.
+  /// Возвращает Map с реальным ID заказа (db_order_id).
   static Future<Map<String, dynamic>> createOrder({
     required List<CartItem> items,
     required int tableNumber,
     required String token,
     required int userId,
   }) async {
-    // Извлекаем ID блюд из позиций корзины
     final dishIds = items.map((item) => item.dish.id).toList();
     final response = await http.post(
       Uri.parse('$_baseUrl/orders/'),
@@ -249,19 +239,19 @@ class ApiService {
         'dish_ids': dishIds,
       }),
     );
-    if (response.statusCode != 200) throw Exception('Failed to create order');
+    if (response.statusCode != 200) {
+      throw Exception('Failed to create order');
+    }
     final Map<String, dynamic> data = jsonDecode(response.body);
-    print('createOrder response: $data');
-    // Ожидаем поле db_order_id - числовой ID заказа в базе данных
+    // db_order_id — внутренний ID заказа в БД (в отличие от какого-нибудь order_number). Используется для status/payment/review.
     final orderId = data['db_order_id'] as int?;
     if (orderId == null) throw Exception('Order ID not found in response');
     return {'id': orderId, ...data};
   }
 
-  /// Обновление заказа гостя (добавление новых блюд)
-  /// Параметры:
-  ///   orderId - ID существующего заказа гостя
-  ///   dishIds - список ID добавляемых блюд
+  /// POST /mobile/guest/order/update — обновление гостевого заказа.
+  /// Используется, когда гость (без аккаунта) добавляет новые блюда
+  /// к существующему заказу. Сейчас в UI не задействован.
   static Future<void> updateGuestOrder({
     required int orderId,
     required List<int> dishIds,
@@ -269,22 +259,18 @@ class ApiService {
     final response = await http.post(
       Uri.parse('$_baseUrl/mobile/guest/order/update'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'order_id': orderId,
-        'dish_ids': dishIds,
-      }),
+      body: jsonEncode({'order_id': orderId, 'dish_ids': dishIds}),
     );
-    print('updateGuestOrder response: ${response.statusCode}, body: ${response.body}');
     if (response.statusCode != 200) {
-      throw Exception('Failed to update guest order: ${response.statusCode}');
+      throw Exception('Failed to update guest order');
     }
   }
 
-  /// Получение деталей конкретного заказа (требует токен)
-  /// Параметры:
-  ///   orderId - ID заказа
-  ///   token - JWT токен пользователя
-  static Future<Map<String, dynamic>> getOrderDetails(int orderId, String token) async {
+  /// GET /orders/{id} — детали заказа.
+  /// Возвращает статус, сумму, состав — используется в OrderProvider
+  /// для refreshOrderStatus (когда нужно обновить статус с сервера).
+  static Future<Map<String, dynamic>> getOrderDetails(
+      int orderId, String token) async {
     final response = await http.get(
       Uri.parse('$_baseUrl/orders/$orderId'),
       headers: {
@@ -292,18 +278,14 @@ class ApiService {
         'Authorization': 'Bearer $token',
       },
     );
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to load order details');
-    }
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    throw Exception('Failed to load order details');
   }
 
-  /// Получение QR-кода для оплаты заказа
-  /// Параметры:
-  ///   orderId - ID заказа
-  ///   token - JWT токен пользователя
-  /// Возвращает: String - данные QR-кода (например, ссылка или base64)
+  //  Оплата
+
+  /// GET /payments/qr/{id} — QR-код для оплаты.
+  /// Возвращает строку (base64 картинки или URL).
   static Future<String> getPaymentQrCode(int orderId, String token) async {
     final response = await http.get(
       Uri.parse('$_baseUrl/payments/qr/$orderId'),
@@ -312,16 +294,12 @@ class ApiService {
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
       return data['qr_code'];
-    } else {
-      throw Exception('Failed to get QR code');
     }
+    throw Exception('Failed to get QR code');
   }
 
-  /// Выполнение оплаты заказа
-  /// Параметры:
-  ///   orderId - ID заказа
-  ///   token - JWT токен пользователя
-  /// Возвращает: true при успешной оплате, иначе выбрасывает исключение
+  /// POST /payments/pay — подтверждение оплаты.
+  /// true = оплачено, false = сервер вернул не 200.
   static Future<bool> payOrder(int orderId, String token) async {
     final response = await http.post(
       Uri.parse('$_baseUrl/payments/pay'),
@@ -334,13 +312,13 @@ class ApiService {
     return response.statusCode == 200;
   }
 
-  /// Отправка отзыва о заказе
-  /// Параметры:
-  ///   orderId - ID заказа
-  ///   rating - оценка (например, от 1 до 5)
-  ///   comment - текст отзыва
-  ///   token - JWT токен пользователя
-  static Future<void> submitReview(int orderId, int rating, String comment, String token) async {
+  // Отзывы
+
+  /// POST /reviews/ — отправка отзыва о заказе.
+  /// Вызывается из OrdersHistoryScreen._submitReview().
+  /// Требует авторизации (Bearer token).
+  static Future<void> submitReview(
+      int orderId, int rating, String comment, String token) async {
     final response = await http.post(
       Uri.parse('$_baseUrl/reviews/'),
       headers: {
@@ -353,6 +331,8 @@ class ApiService {
         'comment': comment,
       }),
     );
-    if (response.statusCode != 200) throw Exception('Failed to submit review');
+    if (response.statusCode != 200) {
+      throw Exception('Failed to submit review');
+    }
   }
 }

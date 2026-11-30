@@ -1,125 +1,119 @@
-// Импорт основного пакета Flutter для виджетов
+// Экран входа в аккаунт.
+//
+// Что делает:
+//   • два поля: email и пароль;
+//   • кнопка «Войти» → AuthProvider.login(email, password);
+//   • при успехе — переход на /home, при ошибке — красный текст;
+//   • кнопка «Нет аккаунта? Зарегистрироваться» → /register.
+
 import 'package:flutter/material.dart';
-// Импорт пакета provider для доступа к состоянию
 import 'package:provider/provider.dart';
-// Импорт провайдера аутентификации
 import '../providers/auth_provider.dart';
 
-// StatefulWidget экран входа (требует состояние для контроллеров и видимости пароля)
 class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+
   @override
-  _LoginScreenState createState() => _LoginScreenState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-// Состояние для экрана входа
 class _LoginScreenState extends State<LoginScreen> {
-  // Ключ для валидации формы
-  final _formKey = GlobalKey<FormState>();
+  // Контроллеры полей
+  // TextEditingController хранит текст в поле, позволяет читать и очищать.
+  // dispose() обязателен — иначе утечка памяти.
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
 
-  // Контроллер для поля ввода email
-  final _emailController = TextEditingController();
+  /// Текст ошибки под полями. null — ошибки нет.
+  /// Показывается, если login вернул false (неверные данные / сеть).
+  String? _error;
 
-  // Контроллер для поля ввода пароля
-  final _passwordController = TextEditingController();
-
-  // Флаг для скрытия/отображения пароля
-  bool _obscurePassword = true;
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Получаем доступ к провайдеру аутентификации
-    final authProvider = Provider.of<AuthProvider>(context);
+    // Подписка на AuthProvider: при _isLoading → true кнопка показывает
+    // спиннер и блокируется. При false — снова активна.
+    final auth = context.watch<AuthProvider>();
 
     return Scaffold(
-      // Фоновый цвет экрана (фирменный тёмно-зелёный)
-      backgroundColor: const Color(0xFF1B4332),
-      // Верхняя панель
-      appBar: AppBar(
-        title: const Text('Вход'),
-        backgroundColor: Colors.transparent, // Прозрачный фон (виден цвет Scaffold)
-        elevation: 0, // Убираем тень
-      ),
-      // Основное содержимое с отступами
-      body: Padding(
-        padding: EdgeInsets.all(16),
-        child: Form(
-          key: _formKey, // Привязываем ключ для валидации
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center, // Центрируем по вертикали
-            children: [
-              // Поле ввода email
-              TextFormField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress, // Удобная клавиатура для email
-                decoration: InputDecoration(
-                  labelText: 'Email',
-                  prefixIcon: Icon(Icons.email), // Иконка слева
-                  border: OutlineInputBorder(), // Рамка с закруглениями
-                ),
-                // Валидатор поля email
-                validator: (value) {
-                  if (value!.isEmpty) return 'Введите email';
-                  if (!value.contains('@')) return 'Введите корректный email';
-                  return null; // Валидация пройдена
-                },
-              ),
-              SizedBox(height: 16), // Отступ
-
-              // Поле ввода пароля
-              TextFormField(
-                controller: _passwordController,
-                decoration: InputDecoration(
-                  labelText: 'Пароль',
-                  prefixIcon: Icon(Icons.lock), // Иконка замка слева
-                  // Иконка-кнопка для переключения видимости пароля
-                  suffixIcon: IconButton(
-                    icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
-                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                  ),
-                  border: OutlineInputBorder(),
-                ),
-                obscureText: _obscurePassword, // Скрываем пароль точками
-                validator: (value) => value!.isEmpty ? 'Введите пароль' : null,
-              ),
-              SizedBox(height: 24), // Отступ
-
-              // Условный рендеринг: индикатор загрузки или кнопка входа
-              if (authProvider.isLoading)
-                CircularProgressIndicator() // Кружок загрузки
-              else
-                ElevatedButton(
-                  onPressed: () async {
-                    // Валидируем форму перед отправкой
-                    if (_formKey.currentState!.validate()) {
-                      // Пытаемся выполнить вход
-                      final success = await authProvider.login(
-                        _emailController.text.trim(), // Удаляем лишние пробелы
-                        _passwordController.text,
-                      );
-
-                      // Если вход успешен
-                      if (success) {
-                        // Переходим на главный экран и удаляем текущий из истории
-                        Navigator.pushReplacementNamed(context, '/home');
-                      }
-                      // Если ошибка
-                      else {
-                        // Показываем всплывающее уведомление об ошибке
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Неверный email или пароль')),
-                        );
-                      }
-                    }
-                  },
-                  child: Text('Войти'),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: Size(double.infinity, 50), // Кнопка на всю ширину
-                  ),
-                ),
-              SizedBox(height: 16), // Отступ
-            ],
+      appBar: AppBar(title: const Text('Вход')),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          // Email
+          TextField(
+            controller: _emailCtrl,
+            keyboardType: TextInputType.emailAddress, // цифровая раскладка с @
+            decoration: const InputDecoration(labelText: 'Email'),
           ),
-        ),
+          const SizedBox(height: 12),
+
+          // Пароль
+          TextField(
+            controller: _passCtrl,
+            obscureText: true, // точки вместо символов
+            decoration: const InputDecoration(labelText: 'Пароль'),
+          ),
+
+          // Сообщение об ошибке
+          // if-со-spread: показываем блок только если _error != null
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: const TextStyle(color: Colors.red),
+            ),
+          ],
+
+          const SizedBox(height: 18),
+
+          // Кнопка «Войти»
+          FilledButton(
+            // Если идёт загрузка — блокируем кнопку (onPressed: null).
+            // Иначе — вызываем _login с текущими значениями полей.
+            onPressed: auth.isLoading
+                ? null
+                : () async {
+              final ok = await auth.login(
+                _emailCtrl.text.trim(), // trim — убирает пробелы
+                _passCtrl.text,          // пароль НЕ trim'им (может содержать пробел)
+              );
+
+              // Между await и навигацией — защита от async-краша.
+              if (!mounted) return;
+
+              if (ok) {
+                // Успех — на /home. pushNamedAndRemoveUntil
+                // очищает стек (чтобы back не вёл на /login).
+                Navigator.pushNamedAndRemoveUntil(
+                    context, '/home', (_) => false);
+              } else {
+                setState(() => _error = 'Не удалось войти');
+              }
+            },
+            // Спиннер, пока идёт запрос, иначе текст «Войти».
+            child: auth.isLoading
+                ? const CircularProgressIndicator(color: Colors.white)
+                : const Text('Войти'),
+          ),
+
+          const SizedBox(height: 8),
+
+          // Ссылка на регистрацию
+          // pushReplacementNamed, а не pushNamed: не нужно держать
+          // /login в стеке, если пользователь пошёл регистрироваться.
+          TextButton(
+            onPressed: () =>
+                Navigator.pushReplacementNamed(context, '/register'),
+            child: const Text('Нет аккаунта? Зарегистрироваться'),
+          ),
+        ],
       ),
     );
   }

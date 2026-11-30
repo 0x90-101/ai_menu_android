@@ -1,254 +1,196 @@
-// Импорт основного пакета Flutter для виджетов
+// Экран анкеты — «Расскажите о себе».
+// Что делает:
+//   • слайдер возраста (1–100);
+//   • чипы аллергий (Орехи, Молоко, Рыба, Глютен);
+//   • dropdown «Режим питания» (Обычное, ПП, Вегетарианство, Сыроедение, Другое);
+//   • dropdown «Стиль приёма пищи» (Быстрое питание, Романтический ужин, …);
+//   • три кнопки: «Готово» → /home, «Рекомендации» → /recommendations, «Бар» → /bar.
+//
+// Используется из:
+//   • RoleScreen — после выбора категории визита;
+//   • ProfileScreen — «Изменить предпочтения»;
+//   • HomeScreen — плитка «Анкета».
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../services/api_service.dart';
-import '../models/auth_request.dart';
-import '../providers/cart_provider.dart';
+import '../providers/preference_provider.dart';
 
-class SurveyScreen extends StatefulWidget {
-  @override
-  _SurveyScreenState createState() => _SurveyScreenState();
-}
+class SurveyScreen extends StatelessWidget {
+  const SurveyScreen({super.key});
 
-class _SurveyScreenState extends State<SurveyScreen> {
-  List<String> selectedAllergies = [];
-  List<String> selectedRestrictions = [];
+  //Справочники для UI
 
-  final List<Map<String, dynamic>> allAllergies = [
-    {'name': 'Глютен', 'icon': Icons.grain, 'color': Colors.orange},
-    {'name': 'Орехи', 'icon': Icons.food_bank, 'color': Colors.brown},
-    {'name': 'Моллюски', 'icon': Icons.set_meal, 'color': Colors.cyan},
-    {'name': 'Молоко', 'icon': Icons.emoji_food_beverage, 'color': Colors.blue},
-    {'name': 'Нет аллергии', 'icon': Icons.check_circle, 'color': Colors.green},
+  /// Список аллергенов для чипов.
+  /// Совпадает с тегами в Dish.tags ('Рыба', 'Молоко', 'Орехи', 'Глютен') —
+  /// поэтому фильтрация в PreferenceProvider.isAllowed работает.
+  static const _allergens = ['Орехи', 'Молоко', 'Рыба', 'Глютен'];
+
+  /// Варианты режима питания.
+  /// Значение «Вегетарианство» особое — включает фильтрацию по тегу
+  /// в isAllowed
+  static const _diets = [
+    'Обычное',
+    'ПП',
+    'Вегетарианство',
+    'Сыроедение',
+    'Другое',
   ];
 
-  final List<Map<String, dynamic>> allRestrictions = [
-    {'name': 'Веганство', 'icon': Icons.eco, 'color': Colors.green},
-    {'name': 'Вегетарианство', 'icon': Icons.eco, 'color': Colors.lightGreen},
-    {'name': 'Безлактозное', 'icon': Icons.no_drinks, 'color': Colors.blueGrey},
-    {'name': 'Нет ограничений', 'icon': Icons.free_breakfast, 'color': Colors.grey},
+  /// Варианты стиля приёма пищи.
+  /// Сохраняется в diningStyle, отображается в MenuScreen и
+  /// RecommendationsScreen (заголовок «Стиль: …»).
+  static const _styles = [
+    'Быстрое питание',
+    'Романтический ужин',
+    'Дружеская вечеринка',
+    'Другое',
   ];
-
-  Future<void> _proceedToRecommendations() async {
-    final request = GuestRegisterRequest(
-      category: 'Гость',
-      allergies: selectedAllergies.contains('Нет аллергии') ? [] : selectedAllergies,
-      restrictions: selectedRestrictions.contains('Нет ограничений') ? [] : selectedRestrictions,
-      preferences: [],
-      tableNumber: 1,
-      birthDate: null,
-    );
-
-    try {
-      final response = await ApiService.registerGuest(request);
-      print('registerGuest response: $response');
-
-      final orderId = response['order_id'] as int?;
-      if (orderId == null) throw Exception('Не удалось получить ID заказа');
-
-      final cartProvider = Provider.of<CartProvider>(context, listen: false);
-      cartProvider.setGuestOrderId(orderId);
-      cartProvider.setGuestOrderDbId(orderId);
-
-      Navigator.pushReplacementNamed(
-        context,
-        '/recommendations',
-        arguments: {
-          'tags': [],
-          'allergies': selectedAllergies.contains('Нет аллергии') ? [] : selectedAllergies,
-          'restrictions': selectedRestrictions.contains('Нет ограничений') ? [] : selectedRestrictions,
-        },
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final prefs = context.watch<PreferenceProvider>();
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Настройки рекомендаций'),
-        centerTitle: true,
-        elevation: 0,
-        backgroundColor: theme.primaryColor
-      ),
-      body: Container(
-        // Убираем градиент, используем прозрачный фон (наследуется от темы)
-        color: Colors.transparent,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Заголовок аллергенов
-                Row(
-                  children: [
-                    Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Аллергены',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: theme.primaryColor,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: allAllergies.map((item) {
-                    final isSelected = selectedAllergies.contains(item['name']);
-                    return FilterChip(
-                      avatar: Icon(
-                        item['icon'],
-                        size: 18,
-                        color: isSelected ? Colors.white : item['color'],
-                      ),
-                      label: Text(item['name']),
-                      selected: isSelected,
-                      onSelected: (selected) {
-                        setState(() {
-                          if (item['name'] == 'Нет аллергии') {
-                            if (selected) {
-                              selectedAllergies = ['Нет аллергии'];
-                            } else {
-                              selectedAllergies = [];
-                            }
-                          } else {
-                            selectedAllergies.remove('Нет аллергии');
-                            if (selected) {
-                              selectedAllergies.add(item['name']);
-                            } else {
-                              selectedAllergies.remove(item['name']);
-                            }
-                          }
-                        });
-                      },
-                      backgroundColor: Colors.grey.shade100,
-                      selectedColor: item['color'].withOpacity(0.3),
-                      checkmarkColor: item['color'],
-                      labelStyle: TextStyle(
-                        color: isSelected ? item['color'] : Colors.black87,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                        side: BorderSide(
-                          color: isSelected ? item['color'] : Colors.transparent,
-                          width: 1,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 32),
-
-                // Заголовок ограничений
-                Row(
-                  children: [
-                    Icon(Icons.restaurant, color: Colors.teal.shade700),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Ограничения',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: theme.primaryColor,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: allRestrictions.map((item) {
-                    final isSelected = selectedRestrictions.contains(item['name']);
-                    return FilterChip(
-                      avatar: Icon(
-                        item['icon'],
-                        size: 18,
-                        color: isSelected ? Colors.white : item['color'],
-                      ),
-                      label: Text(item['name']),
-                      selected: isSelected,
-                      onSelected: (selected) {
-                        setState(() {
-                          if (item['name'] == 'Нет ограничений') {
-                            if (selected) {
-                              selectedRestrictions = ['Нет ограничений'];
-                            } else {
-                              selectedRestrictions = [];
-                            }
-                          } else {
-                            selectedRestrictions.remove('Нет ограничений');
-                            if (selected) {
-                              selectedRestrictions.add(item['name']);
-                            } else {
-                              selectedRestrictions.remove(item['name']);
-                            }
-                          }
-                        });
-                      },
-                      backgroundColor: Colors.grey.shade100,
-                      selectedColor: item['color'].withOpacity(0.3),
-                      checkmarkColor: item['color'],
-                      labelStyle: TextStyle(
-                        color: isSelected ? item['color'] : Colors.black87,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                        side: BorderSide(
-                          color: isSelected ? item['color'] : Colors.transparent,
-                          width: 1,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const Spacer(),
-
-                // Кнопка "Получить рекомендации" – убираем градиент и лишние обёртки
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _proceedToRecommendations,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: theme.primaryColor, // тёмно-зелёный
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(40),
-                      ),
-                      elevation: 2,
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Получить рекомендации',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                        ),
-                        SizedBox(width: 12),
-                        Icon(Icons.arrow_forward),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
-            ),
+      appBar: AppBar(title: const Text('Расскажите о себе')),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          // Возраст
+          Text(
+            'Возраст: ${prefs.age} лет',
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-        ),
+          Slider(
+            value: prefs.age.toDouble(), // Slider требует double
+            min: 1,
+            max: 100,
+            divisions: 99, // шаг = 1 год (100 − 1 = 99 делений)
+            label: '${prefs.age}', // подсказка при перетаскивании
+            onChanged: (v) => prefs.setAge(v.round()),
+          ),
+
+          // Предупреждение для тех, кому меньше 18:
+          // в баре алкоголь будет скрыт.
+          if (prefs.age < 18)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                '18+ Алкогольные позиции будут скрыты.',
+                style: TextStyle(
+                    fontSize: 12, color: Colors.orange),
+              ),
+            ),
+
+          const SizedBox(height: 8),
+
+          // Аллергии
+          // 4 FilterChip'а в Wrap — переносятся на новую строку,
+          const Text(
+            'Диетические ограничения',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,    // между чипами по горизонтали
+            runSpacing: 8, // между строками
+            children: _allergens.map((item) {
+              final selected = prefs.allergies.contains(item);
+              return FilterChip(
+                label: Text('Аллергия: $item'),
+                selected: selected,
+                onSelected: (_) => prefs.toggleAllergy(item),
+              );
+            }).toList(),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Режим питания
+          const Text(
+            'Режим питания',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: prefs.dietType,
+            items: _diets
+                .map((x) =>
+                DropdownMenuItem(value: x, child: Text(x)))
+                .toList(),
+            // v может быть null — тогда оставляем текущее значение.
+            onChanged: (v) => prefs.setDiet(v ?? prefs.dietType),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Стиль приёма пищи
+          const Text(
+            'Стиль приёма пищи',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: prefs.diningStyle,
+            items: _styles
+                .map((x) =>
+                DropdownMenuItem(value: x, child: Text(x)))
+                .toList(),
+            onChanged: (v) =>
+                prefs.setDiningStyle(v ?? prefs.diningStyle),
+          ),
+
+          const SizedBox(height: 24),
+
+          //  Кнопки навигации
+          // Три кнопки — три пути:
+          //   1) «Готово» /home (хаб, дальше пользователь сам выберет);
+          //   2) «Рекомендации» /recommendations с текущими prefs;
+          //   3) «Бар» /bar (алкоголь отфильтруется по возрасту).
+
+          // 1) Главная кнопка — в хаб. pushNamedAndRemoveUntil
+          //    очищает стек: back из /home = выход из приложения.
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pushNamedAndRemoveUntil(
+                context,
+                '/home',
+                    (_) => false, // false = убрать всё до /home
+              );
+            },
+            icon: const Icon(Icons.check),
+            label: const Text('Готово, продолжить'),
+          ),
+
+          const SizedBox(height: 8),
+
+          // 2) Прямой переход в рекомендации с текущими предпочтениями.
+          //    pushNamed — пользователь может нажать back
+          //    и вернуться на анкету, чтобы поправить настройки.
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pushNamed(
+              context,
+              '/recommendations',
+              arguments: {
+                'tags': <String>[], // пока не используем теги
+                'allergies': prefs.allergies.toList(), // Set → List
+                'restrictions': [prefs.dietType],       // один элемент
+              },
+            ),
+            icon: const Icon(Icons.auto_awesome),
+            label: const Text('Показать рекомендации'),
+          ),
+
+          const SizedBox(height: 8),
+
+          // 3) Переход в бар.
+          //    Если возраст < 18, BarScreen покажет «18+ скрыто».
+          //    Аллергии здесь не критичны (в баре мало блюд с рыбой/молоком),
+          //    но isAllowed применяется и там.
+          TextButton(
+            onPressed: () => Navigator.pushNamed(context, '/bar'),
+            child: const Text('Перейти в бар'),
+          ),
+        ],
       ),
     );
   }

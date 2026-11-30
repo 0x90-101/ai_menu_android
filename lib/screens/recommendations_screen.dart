@@ -1,221 +1,273 @@
-// Импорт основного пакета Flutter для виджетов
-import 'package:flutter/material.dart';
-// Импорт пакета provider для доступа к состоянию
-import 'package:provider/provider.dart';
-// Импорт сервиса для API-запросов
-import '../services/api_service.dart';
-// Импорт модели блюда
-import '../models/dish.dart';
-// Импорт провайдера корзины
-import '../providers/cart_provider.dart';
+// Экран «Рекомендации».
+//
+// Что делает:
+//   • отправляет предпочтения пользователя на сервер (POST /recommendations);
+//   • получает список блюд (только id/name/score — без цены);
+//   • обогащает их полными данными (цена, описание, теги) из /admin/dishes;
+//   • применяет PreferenceProvider.isAllowed (аллергии, 18+, диета);
+//   • fallback на demoDishes, если сервер недоступен;
+//   • показывает корзину-плашку, если есть товары.
+//
+// Используется из:
+//   • HomeScreen — плитка «Рекомендации»;
+//   • SurveyScreen — кнопка «Показать рекомендации».
+//
+// StatefulWidget — потому что:
+//   • _future хранится в state (не перезапускать на каждом build);
+//   • кнопка пересоздаёт _future через setState.
+//
+// Ключевая деталь: серверный эндпоинт /recommendations возвращает
+// только {id, name, score} — БЕЗ цены. Именно поэтому нужен _enrich(),
+// который подтягивает полные данные Dish по id из полного меню.
 
-// StatefulWidget экран рекомендаций (нужно состояние для Future загрузки данных)
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../data/demo_dishes.dart';
+import '../models/dish.dart';
+import '../providers/cart_provider.dart';
+import '../providers/preference_provider.dart';
+import '../services/api_service.dart';
+import '../widgets/dish_card.dart';
+
 class RecommendationsScreen extends StatefulWidget {
-  // Список предпочтений (теги) пользователя
+  /// Теги для рекомендаций ('ПП', 'Вегетарианство', …).
+  /// Сейчас почти всегда пустой — сервер использует allergies и restrictions.
   final List<String> tags;
-  // Список аллергий пользователя
+
+  /// Аллергии пользователя — сервер исключит блюда с этими аллергенами.
   final List<String> allergies;
-  // Список диетических ограничений
+
+  /// Диетические ограничения — например, ['Вегетарианство'].
   final List<String> restrictions;
 
-  // Конструктор с обязательными параметрами
   const RecommendationsScreen({
+    super.key,
     required this.tags,
     required this.allergies,
     required this.restrictions,
   });
 
   @override
-  State<RecommendationsScreen> createState() => _RecommendationsScreenState();
+  State<RecommendationsScreen> createState() =>
+      _RecommendationsScreenState();
 }
 
-// Состояние для экрана рекомендаций
 class _RecommendationsScreenState extends State<RecommendationsScreen> {
-  // Future, содержащий список загруженных блюд
-  late Future<List<Dish>> futureDishes;
+  /// Результат загрузки. Хранится в state — чтобы FutureBuilder
+  /// не перезапускался на каждом build (prefs.notifyListeners и т.п.).
+  late Future<_RecData> _future;
 
   @override
   void initState() {
     super.initState();
+    _future = _load();
+  }
 
-    // Загружаем рекомендации и затем дополняем их полными данными (цены, описания)
-    futureDishes = ApiService.getRecommendations(
-      tags: widget.tags,
-      allergies: widget.allergies,
-      restrictions: widget.restrictions,
-    ).then((recommendedDishes) async {
-      // Загружаем полный список всех блюд (с ценами и полными описаниями)
-      final allDishes = await ApiService.getAllDishes();
-      // Создаём Map для быстрого поиска блюда по ID
-      final Map<int, Dish> dishMap = {for (var d in allDishes) d.id: d};
-      // Заменяем неполные данные рекомендаций полными (если блюдо есть в общем меню)
-      return recommendedDishes.map((rd) => dishMap[rd.id] ?? rd).toList();
-    });
+  /// Загрузка рекомендаций.
+  ///
+  /// Шаги:
+  ///   1) POST /recommendations с tags/allergies/restrictions;
+  ///   2) если ответ не пустой — обогащаем данные (_enrich):
+  ///      подтягиваем полные блюда по id (цена, описание, теги);
+  ///   3) если сервер упал или вернул пусто — fallback на demoDishes.
+  ///
+  /// Возвращает _RecData с флагом online для бейджа в UI.
+  Future<_RecData> _load() async {
+    List<Dish> result = [];
+    bool online = false;
+
+    try {
+      final recs = await ApiService.getRecommendations(
+        tags: widget.tags,
+        allergies: widget.allergies,
+        restrictions: widget.restrictions,
+      );
+      // Сервер может вернуть блюда с price=0 — обогащаем из полного меню
+      if (recs.isNotEmpty) {
+        result = await _enrich(recs);
+        online = true;
+      }
+    } catch (_) {
+    }
+
+    if (result.isEmpty) {
+      result =
+          demoDishes.where((d) => d.categoryName != 'Бар').toList();
+      online = false;
+    }
+
+    return _RecData(dishes: result, online: online);
+  }
+
+  /// Обогащение данных рекомендаций.
+  ///
+  /// Проблема: сервер /recommendations возвращает только {id, name, score}.
+  /// У таких блюд price = 0 (нет в JSON) → в карточках было «0 ₽».
+  ///
+  /// Решение:
+  ///   • получаем полное меню через /admin/dishes (Map id → Dish);
+  ///   • если сервер упал — используем demoDishes;
+  ///   • для каждого рекомендованного блюда ищем полный Dish по id;
+  ///   • если нашли — заменяем (но сохраняем id/name из рекомендации,
+  ///     чтобы не потерять данные, если сервер вернул другое имя).
+  Future<List<Dish>> _enrich(List<Dish> recs) async {
+    // Пробуем серверное меню
+    Map<int, Dish> byId = {};
+    try {
+      final all = await ApiService.getAllDishes();
+      byId = {for (final d in all) d.id: d};
+    } catch (_) {
+      // Сервер недоступен — пойдёт через demoById ниже
+    }
+
+    // Дополняем демо-данными (если серверного Dish нет)
+    final demoById = {for (final d in demoDishes) d.id: d};
+
+    return recs.map((r) {
+      final full = byId[r.id] ?? demoById[r.id];
+
+      // Если блюда нет ни на сервере, ни в демо — оставляем как пришло.
+      // Цена будет 0, но карточка отрисуется.
+      if (full == null) return r;
+
+      // Собираем новый Dish: полные данные из full,
+      // но id/name из рекомендации.
+      return Dish(
+        id: r.id,
+        name: full.name.isNotEmpty ? full.name : r.name,
+        description: full.description,
+        price: full.price,
+        isAvailable: full.isAvailable,
+        categoryName: full.categoryName,
+        tags: full.tags,
+        alcohol: full.alcohol,
+        ageLimit: full.ageLimit,
+        icon: full.icon,
+      );
+    }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Получаем провайдер корзины (для отображения количества и добавления)
-    final cartProvider = Provider.of<CartProvider>(context);
+    // prefs — фильтр аллергий/диеты/18+;
+    // cart  — плашка «Корзина: N шт.» внизу.
+    final prefs = context.watch<PreferenceProvider>();
+    final cart = context.watch<CartProvider>();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Рекомендации'),
-        centerTitle: true,
-        // Кнопка корзины с бейджем количества
         actions: [
-          Stack(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.shopping_cart_outlined),
-                onPressed: () => Navigator.pushNamed(context, '/cart'),
-              ),
-              // Бейдж с количеством товаров (показываем только если есть)
-              if (cartProvider.itemCount > 0)
-                Positioned(
-                  right: 4,
-                  top: 4,
-                  child: Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      borderRadius: BorderRadius.all(Radius.circular(10)),
-                    ),
-                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                    child: Text(
-                      '${cartProvider.itemCount}',
-                      style: const TextStyle(color: Colors.white, fontSize: 10),
-                    ),
-                  ),
-                ),
-            ],
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            // Пересоздаём _future → FutureBuilder заново запрашивает сервер.
+            onPressed: () => setState(() => _future = _load()),
+            tooltip: 'Обновить',
           ),
         ],
       ),
-      // Основное тело с FutureBuilder для асинхронной загрузки
-      body: FutureBuilder<List<Dish>>(
-        future: futureDishes,
-        builder: (context, snapshot) {
-          // Состояние загрузки
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      body: FutureBuilder<_RecData>(
+        future: _future,
+        builder: (context, snap) {
+          if (!snap.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          // Ошибка загрузки
-          else if (snapshot.hasError) {
-            return Center(child: Text('Ошибка: ${snapshot.error}'));
-          }
-          // Нет данных или пустой список
-          else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(child: Text('Нет рекомендаций'));
+
+          final data = snap.data!;
+
+          // Клиентский фильтр: даже если сервер не отфильтровал —
+          // скроем то, что не подходит по аллергиям/18+/диете.
+          final filtered =
+          data.dishes.where(prefs.isAllowed).toList();
+
+          if (filtered.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Подходящих блюд не найдено.\nИзмените предпочтения в профиле.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
           }
 
-          final dishes = snapshot.data!;
-          // Список рекомендованных блюд с анимацией появления
-          return ListView.builder(
+          return ListView(
             padding: const EdgeInsets.all(16),
-            itemCount: dishes.length,
-            itemBuilder: (context, index) {
-              final dish = dishes[index];
-              // Анимация появления карточки (сдвиг + прозрачность)
-              return TweenAnimationBuilder(
-                tween: Tween<double>(begin: 0.0, end: 1.0),
-                duration: Duration(milliseconds: 300 + (index * 50)), // Задержка зависит от индекса
-                curve: Curves.easeOutCubic,
-                builder: (context, double value, child) {
-                  return Transform.translate(
-                    offset: Offset(0, 50 * (1 - value)), // Сдвиг снизу вверх
-                    child: Opacity(opacity: value, child: child),
-                  );
-                },
-                child: Card(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            children: [
+              // Бейдж режима
+              Row(
+                children: [
+                  Icon(
+                    data.online ? Icons.cloud_done : Icons.cloud_off,
+                    size: 16,
+                    color:
+                    data.online ? Colors.green : Colors.orange,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    data.online
+                        ? 'Онлайн • с сервера'
+                        : 'Демо-режим • локальные данные',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color:
+                      data.online ? Colors.green : Colors.orange,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Карточки рекомендаций
+              // DishCard показывает цену, описание, теги, кнопку «+».
+              // Цена появилась благодаря _enrich().
+              ...filtered.map((d) => DishCard(dish: d)),
+
+              // Плашка корзины
+              // Появляется только когда в корзине есть товары.
+              // Показывает: количество, сумму, кнопку «Оформить».
+              if (cart.itemCount > 0)
+                Card(
+                  margin: const EdgeInsets.only(top: 12),
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(14),
                     child: Row(
+                      mainAxisAlignment:
+                      MainAxisAlignment.spaceBetween,
                       children: [
-                        // Иконка блюда (заглушка)
-                        Container(
-                          width: 70,
-                          height: 70,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                const Color(0xFF1B4332).withOpacity(0.1),
-                                const Color(0xFF2D6A4F).withOpacity(0.05)
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: const Icon(Icons.restaurant, size: 36, color: Color(0xFF1B4332)),
-                        ),
-                        const SizedBox(width: 16),
-                        // Информация о блюде: название, описание, цена
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                dish.name,
-                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                dish.description,
-                                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 8),
-                              // Блок с ценой
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFD166).withOpacity(0.2),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  '${dish.price} ₽',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1B4332),
-                                  ),
-                                ),
-                              ),
-                            ],
+                        Text('Корзина: ${cart.itemCount} шт.'),
+                        Text(
+                          '${cart.totalPrice.toStringAsFixed(0)} ₽',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        // Кнопка добавления в корзину
-                        Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1B4332),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: IconButton(
-                            icon: const Icon(Icons.add_shopping_cart, color: Colors.white),
-                            onPressed: () {
-                              cartProvider.addToCart(dish);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('${dish.name} добавлено в корзину'),
-                                  duration: const Duration(seconds: 1),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            },
-                          ),
+                        FilledButton(
+                          onPressed: () => Navigator.pushNamed(
+                              context, '/cart'),
+                          child: const Text('Оформить'),
                         ),
                       ],
                     ),
                   ),
                 ),
-              );
-            },
+            ],
           );
         },
       ),
     );
   }
+}
+
+/// Вспомогательный класс: результат загрузки рекомендаций.
+///
+/// dishes — список блюд (после _enrich);
+/// online — флаг, откуда пришли данные (для бейджа в UI).
+class _RecData {
+  final List<Dish> dishes;
+  final bool online;
+
+  _RecData({required this.dishes, required this.online});
 }

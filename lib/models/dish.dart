@@ -1,70 +1,127 @@
-// Класс, представляющий блюдо в меню ресторана
+// Модель блюда (или напитка) из меню ресторана.
+//
+// Используется:
+//   • в MenuScreen          — блюда без категории 'Бар';
+//   • в BarScreen           — только категория 'Бар' (алкоголь);
+//   • в RecommendationsScreen — рекомендованные блюда;
+//   • в CartItem            — ссылка на добавляемое блюдо;
+//   • в DishCard            — карточка блюда с кнопками +/−.
+//
+// Модель умышленно содержит и «серверные» поля (id, price, is_available),
+// и «UI-поля» (icon), чтобы не заводить отдельную модель для отображения.
+// При получении из JSON icon не приходит — остаётся дефолтный Icons.restaurant.
+
+import 'package:flutter/material.dart';
+
 class Dish {
-  // Уникальный идентификатор блюда (может быть int или String из JSON)
+  /// Уникальный ID блюда. По нему связываются корзина и серверные заказы
+  /// (в JSON заказ уходит списком `dish_ids`).
   final int id;
 
-  // Название блюда
+  /// Название блюда — отображается в карточке.
   final String name;
 
-  // Описание блюда (ингредиенты, способ приготовления)
+  /// Краткое описание (ингредиенты, подача).
   final String description;
 
-  // Цена блюда (может быть целым или дробным числом)
+  /// Цена в рублях. В JSON может прийти как `int`, `double` или `String`
   final double price;
 
-  // Доступно ли блюдо для заказа (true - доступно, false - нет)
+  /// Доступно ли блюдо к заказу. Если false — кнопка «+» в DishCard
+  /// блокируется, блюдо показывает «Нет в наличии».
   final bool isAvailable;
 
-  // Название категории, к которой относится блюдо (например: "Супы", "Салаты")
-  // Может быть null, если категория не указана
+  /// Категория блюда (например, 'Блюда', 'Завтрак', 'Бар').
+  /// По ней фильтруют MenuScreen / BarScreen:
+  ///   • MenuScreen — `categoryName != 'Бар'`;
+  ///   • BarScreen  — `categoryName == 'Бар'`.
+  /// Может быть null, если сервер не передал категорию.
   final String? categoryName;
 
-  // Конструктор класса Dish
-  // Все параметры обязательны, кроме categoryName (может быть null)
-  Dish({
+  // Поля для фильтрации и UI
+
+  /// Теги блюда. Используются `PreferenceProvider.isAllowed`:
+  ///   • 'Рыба' / 'Молоко' / 'Орехи' / 'Глютен' — аллергии;
+  ///   • 'Вегетарианство' — диета;
+  ///   • 'ПП' — режим питания.
+  /// Пустой список (по умолчанию) — блюдо не имеет ограничений.
+  final List<String> tags;
+
+  /// Алкогольный ли это напиток.
+  /// true → показывается только в BarScreen и только если возраст ≥ ageLimit.
+  final bool alcohol;
+
+  /// Минимальный возраст для заказа (обычно 18).
+  /// Работает только при alcohol == true.
+  final int? ageLimit;
+
+  /// Иконка для карточки блюда.
+  /// Приходит **не** из JSON (сервер не шлёт иконки) — задаётся в demoDishes
+  /// или берётся дефолтная `Icons.restaurant`.
+  final IconData icon;
+
+  /// Конструктор.
+  ///
+  /// Обязательные поля: id, name, description, price, isAvailable.
+  /// Остальные опциональны — это позволяет в демо-данных писать
+  /// компактные записи, не указывая alcohol/ageLimit/tags для обычных блюд.
+  const Dish({
     required this.id,
     required this.name,
     required this.description,
     required this.price,
     required this.isAvailable,
-    this.categoryName, // опциональное поле
+    this.categoryName,
+    this.tags = const [],
+    this.alcohol = false,
+    this.ageLimit,
+    this.icon = Icons.restaurant,
   });
 
-  // Фабричный конструктор для создания объекта Dish из JSON
+  /// Создание [Dish] из JSON-ответа сервера.
+  ///
+  /// Терпим к «грязным» данным, потому что бэкенды часто шлют числа
+  /// строками или отсутствующие поля:
+  ///   • `id` — int или String → int (0 при ошибке);
+  ///   • `price` — int / double / String → double (0.0 при ошибке);
+  ///   • `is_available` — нет поля → true (считаем доступным);
+  ///   • `tags` — нет поля → пустой список;
+  ///   • `alcohol` / `age_limit` — нет поля → false / null.
   factory Dish.fromJson(Map<String, dynamic> json) {
-    // Поле id может приходить как int или как String
+    // id: приводим к int
     int id;
     if (json['id'] is int) {
-      // Если значение уже целое число - используем его
       id = json['id'];
     } else if (json['id'] is String) {
-      // Если строка - пытаемся преобразовать в int, при ошибке ставим 0
+      // Сервер мог отдать "12" — парсим, при ошибке 0
       id = int.tryParse(json['id']) ?? 0;
     } else {
-      // Если тип не поддерживается - значение по умолчанию 0
+      // Поля нет или тип неподдерживаемый — 0
       id = 0;
     }
 
-    // Поле price может быть num (int/double) или String
+    //  price: приводим к double
     double price = 0.0;
     if (json['price'] is num) {
-      // Если число - преобразуем в double
+      // int или double — безопасно приводим к double
       price = (json['price'] as num).toDouble();
     } else if (json['price'] is String) {
-      // Если строка - пытаемся распарсить, при ошибке 0.0
+      // Строка "450.00" — парсим, при ошибке 0.0
       price = double.tryParse(json['price']) ?? 0.0;
     }
 
-    // Создаём объект Dish с извлечёнными значениями
-    // Для строковых полей используем значение по умолчанию '' при null
-    // isAvailable по умолчанию true, если поле отсутствует
     return Dish(
       id: id,
-      name: json['name'] as String? ?? '',           // Название
-      description: json['description'] as String? ?? '', // Описание
-      price: price,                                   // Цена
-      isAvailable: json['is_available'] as bool? ?? true, // Доступность
-      categoryName: json['category_name'] as String?,     // Категория (может быть null)
+      name: json['name'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      price: price,
+      isAvailable: json['is_available'] as bool? ?? true,
+      categoryName: json['category_name'] as String?,
+      // tags может прийти как List<dynamic> — приводим к List<String>
+      tags: (json['tags'] as List?)?.cast<String>() ?? const [],
+      alcohol: json['alcohol'] as bool? ?? false,
+      ageLimit: json['age_limit'] as int?,
+      // icon НЕ приходит из JSON — остаётся дефолтным (Icons.restaurant)
     );
   }
 }

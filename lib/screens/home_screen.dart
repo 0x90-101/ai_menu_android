@@ -1,160 +1,301 @@
-// Импорт основного пакета Flutter для виджетов
-import 'package:flutter/material.dart';
-// Импорт пакета provider для доступа к состоянию
-import 'package:provider/provider.dart';
-// Импорт провайдера аутентификации
-import '../providers/auth_provider.dart';
-// Импорт провайдера корзины
-import '../providers/cart_provider.dart';
+// Главный экран-хаб приложения.
+//
+// Что делает:
+//   • показывает приветствие (гость / авторизован) и категорию визита;
+//   • даёт быстрый доступ к основным разделам (меню, рекомендации, бар);
+//   • в AppBar — кнопки: 🏠 домой, 📋 статус заказа, 🛒 корзина, 👤 профиль;
+//   • показывает бейджи активных заказов / корзины;
+//   • статистика: позиций в корзине, активных заказов, аллергий.
+//
+// Используется как:
+//   • initialRoute после login/register (auth.isAuthenticated == true);
+//   • точка возврата из /menu, /bar, /recommendations, /cart, /orders;
+//   • hub после анкеты (SurveyScreen → «Готово»).
 
-// Главный экран приложения (домашний экран)
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
+import '../providers/cart_provider.dart';
+import '../providers/order_provider.dart';
+import '../providers/preference_provider.dart';
+
+// Палитра (локальные константы этого файла)
+// Используются и в других экранах, но для простоты объявлены здесь.
+// Если захотите единый стиль — вынесите в lib/theme.dart → AppColors.forest и т.д.
+const _forest = Color(0xFF174B38);   // тёмно-зелёный (основной)
+const _forest2 = Color(0xFF0E382A);  // ещё темнее (для градиента)
+const _gold = Color(0xFFFFD35A);     // акцент (бейджи, иконки)
+const _muted = Color(0xFF817C82);    // серый (второстепенный текст)
+const _lilac = Color(0xFFF6F0F8);    // светлый фон карточек статистики
+const _cream = Color(0xFFFBF7EC);    // фон экрана
+
 class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
+
   @override
   Widget build(BuildContext context) {
-    // Получаем доступ к провайдерам состояния
-    final authProvider = Provider.of<AuthProvider>(context);
-    final cartProvider = Provider.of<CartProvider>(context);
+    // Подписки на провайдеры
+    // watch — при любом изменении состояние экран перестроится:
+    //   • добавили блюдо в корзину → бейдж обновится;
+    //   • сменили статус заказа → бейдж обновится;
+    //   • вошли/вышли из аккаунта → hero-блок обновится;
+    //   • изменили аллергии → счётчик «N аллергий» обновится.
+    final cart = context.watch<CartProvider>();
+    final prefs = context.watch<PreferenceProvider>();
+    final auth = context.watch<AuthProvider>();
+    final orders = context.watch<OrderProvider>();
 
-    // Возвращаем Scaffold с кастомной прокруткой
+    // Активные заказы = все, кроме отменённых и выданных.
+    // Используется для бейджа на иконке 📋 в AppBar.
+    final activeOrders = orders.orders
+        .where((o) => o.status != 'отменён' && o.status != 'выдан')
+        .length;
+
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          // Кастомная верхняя панель (AppBar с расширением)
-          SliverAppBar(
-            expandedHeight: 280, // Высота в развёрнутом состоянии
-            floating: false, // Не всплывает при прокрутке вверх
-            pinned: true, // Заголовок закрепляется сверху
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                // Градиентный фон (фирменные цвета приложения)
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [const Color(0xFF1B4332), const Color(0xFF2D6A4F)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-                child: SafeArea( // Учитываем системные области (статус-бар и т.д.)
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.end, // Прижимаем содержимое к низу
-                      children: [
-                        // Приветственный текст
-                        const Text(
-                          'Добро пожаловать,',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 16,
-                            letterSpacing: 0.5, // Межбуквенный интервал
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        // Имя пользователя (email до символа @) или "Гость"
-                        Text(
-                          authProvider.isAuthenticated
-                              ? (authProvider.email?.split('@').first ?? 'Гость')
-                              : 'Гость',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 32,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        // Строка с бейджами (статус и количество в корзине)
-                        Row(
-                          children: [
-                            // Бейдж с количеством товаров в корзине
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.shopping_bag, size: 14, color: Colors.white70),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${cartProvider.itemCount} в корзине',
-                                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+      backgroundColor: _cream,
+
+      // extendBodyBehindAppBar — hero-блок с градиентом уходит под AppBar.
+      // AppBar становится прозрачным, текст на градиенте читается.
+      extendBodyBehindAppBar: true,
+
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: const Text('Ресторан'),
+        actions: [
+          // Домой (сброс стека на первый экран)
+          IconButton(
+            tooltip: 'На главный экран',
+            icon: const Icon(Icons.home),
+            onPressed: () => Navigator.pushNamedAndRemoveUntil(
+              context,
+              '/',            // → RoleScreen
+                  (_) => false,   // очищаем весь стек
+            ),
+          ),
+
+          // Статус заказа (с бейджем активных)
+          _badgedIcon(
+            icon: Icons.receipt_long,
+            tooltip: 'Статус заказа',
+            count: activeOrders,
+            onTap: () => Navigator.pushNamed(context, '/orders'),
+          ),
+
+          // Корзина (с бейджем позиций)
+          _badgedIcon(
+            icon: Icons.shopping_cart_outlined,
+            tooltip: 'Корзина',
+            count: cart.itemCount,
+            onTap: () => Navigator.pushNamed(context, '/cart'),
+          ),
+
+          // Профиль
+          IconButton(
+            tooltip: 'Профиль',
+            icon: const Icon(Icons.person_outline),
+            onPressed: () => Navigator.pushNamed(context, '/profile'),
+          ),
+        ],
+      ),
+
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          // Hero-шапка с приветствием и категорией визита
+          _heroHeader(context, auth, prefs),
+
+          // Мини-статистика (3 карточки в ряд)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+            child: Row(
+              children: [
+                _quickStat(Icons.restaurant_menu, '${cart.itemCount}',
+                    'в корзине'),
+                const SizedBox(width: 10),
+                _quickStat(Icons.receipt_long, '$activeOrders',
+                    'активных'),
+                const SizedBox(width: 10),
+                _quickStat(Icons.no_food_outlined,
+                    '${prefs.allergies.length}', 'аллергий'),
+              ],
+            ),
+          ),
+
+          // Раздел «Меню»
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
+            child: Text(
+              'Меню',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            // Кнопки действий в правой части AppBar
-            actions: [
-              // Кнопка перехода в корзину
-              IconButton(
-                icon: const Icon(Icons.shopping_cart_outlined),
-                onPressed: () => Navigator.pushNamed(context, '/cart'),
-              ),
+          ),
 
-              // Кнопка перехода в профиль
-              IconButton(
-                icon: const Icon(Icons.person_outline),
-                onPressed: () => Navigator.pushNamed(context, '/profile'),
+          // Меню блюд — фильтрация внутри MenuScreen
+          _navTile(
+            context,
+            icon: Icons.restaurant_menu,
+            title: 'Меню блюд',
+            subtitle: 'Полный список с фильтрацией',
+            color: const Color(0xFFE2ECE4),
+            route: '/menu',
+          ),
+
+          // Рекомендации — передаём текущие предпочтения
+          _navTile(
+            context,
+            icon: Icons.auto_awesome,
+            title: 'Рекомендации',
+            subtitle: 'Персонально под ваш профиль',
+            color: const Color(0xFFFFF0D8),
+            route: '/recommendations',
+            arguments: {
+              'tags': <String>[],
+              'allergies': prefs.allergies.toList(),
+              'restrictions': [prefs.dietType],
+            },
+          ),
+
+          // Бар 18+ — подпись меняется в зависимости от возраста
+          _navTile(
+            context,
+            icon: Icons.local_bar,
+            title: 'Бар 18+',
+            subtitle: prefs.canOrderAlcohol
+                ? 'Доступно для вашего возраста'
+                : 'Скрыто: возраст ${prefs.age} лет',
+            color: const Color(0xFFF3E4E4),
+            route: '/bar',
+          ),
+
+          const SizedBox(height: 12),
+
+          // Кнопка «Войти» для гостя
+          // Показывается, только если пользователь не авторизован.
+          // Если авторизован — просто отступ снизу.
+          if (!auth.isAuthenticated)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              child: OutlinedButton.icon(
+                onPressed: () =>
+                    Navigator.pushNamed(context, '/login'),
+                icon: const Icon(Icons.login),
+                label: const Text('Войти в аккаунт'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  side: const BorderSide(color: _forest),
+                  foregroundColor: _forest,
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+
+  // Hero-шапка: градиент, аватар, приветствие, плашка визита
+
+  Widget _heroHeader(
+      BuildContext context,
+      AuthProvider auth,
+      PreferenceProvider prefs,
+      ) {
+    return Container(
+      padding: EdgeInsets.only(
+        // Отступ сверху = статус-бар + высота AppBar + 8px,
+        // чтобы контент не налезал на прозрачный AppBar.
+        top: MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+        left: 20,
+        right: 20,
+        bottom: 24,
+      ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_forest, _forest2],
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Аватар + приветствие
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: Colors.white.withOpacity(0.15),
+                child: Icon(
+                  auth.isAuthenticated
+                      ? Icons.verified_user
+                      : Icons.person_outline,
+                  color: _gold,
+                  size: 30,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      auth.isAuthenticated
+                          ? 'С возвращением!'
+                          : 'Добро пожаловать!',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      auth.isAuthenticated
+                          ? (auth.email ?? 'Аккаунт')
+                          : 'Гостевой режим',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.75),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
+          const SizedBox(height: 18),
 
-          // Сетка с карточками категорий (с отступами)
-          SliverPadding(
-            padding: const EdgeInsets.all(16),
-            sliver: SliverGrid(
-              // Сетка с фиксированным количеством колонок
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2, // 2 колонки
-                childAspectRatio: 1.0, // Квадратные ячейки
-                crossAxisSpacing: 16, // Горизонтальные отступы между карточками
-                mainAxisSpacing: 16, // Вертикальные отступы между карточками
-              ),
-              delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                  // Данные для четырёх категорий
-                      final items = [
-                        {'icon': Icons.restaurant_menu, 'title': 'Меню', 'subtitle': 'Все блюда', 'color': Theme.of(context).primaryColor, 'route': '/menu'},
-                        {'icon': Icons.recommend, 'title': 'Рекомендации', 'subtitle': 'Для вас', 'color': Theme.of(context).hintColor, 'route': '/survey'},
-                        {'icon': Icons.history, 'title': 'Заказы', 'subtitle': 'История', 'color': Theme.of(context).primaryColor.withOpacity(0.7), 'route': '/orders'},
-                        {'icon': Icons.local_offer, 'title': 'Акции', 'subtitle': 'Спецпредложения', 'color': Theme.of(context).hintColor.withOpacity(0.7), 'route': null},
-                      ];
-                  final item = items[index];
-
-                  // Создаём анимированную карточку
-                  return _buildAnimatedCard(
-                    context,
-                    icon: item['icon'] as IconData,
-                    title: item['title'] as String,
-                    subtitle: item['subtitle'] as String,
-                    color: item['color'] as Color,
-                    onTap: () {
-                      // Если указан маршрут - переходим
-                      if (item['route'] != null) {
-                        Navigator.pushNamed(context, item['route'] as String);
-                      }
-                      // Иначе показываем сообщение о разработке
-                      else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('В разработке')),
-                        );
-                      }
-                    },
-                  );
-                },
-                childCount: 4, // Всего 4 карточки
-              ),
+          // Плашка «Визит: …»
+          // Если категория не выбрана — показываем подсказку.
+          // Прозрачный белый фон (12%) не отвлекает от градиента.
+          Container(
+            padding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.event_seat, color: _gold, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    prefs.visitCategory.isEmpty
+                        ? 'Выберите категорию визита в анкете'
+                        : 'Визит: ${prefs.visitCategory}',
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 13),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -162,73 +303,131 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  // Приватный метод для создания анимированной карточки с эффектом появления
-  Widget _buildAnimatedCard(
-      BuildContext context, {
-        required IconData icon,          // Иконка категории
-        required String title,          // Заголовок категории
-        required String subtitle,       // Подзаголовок
-        required Color color,           // Акцентный цвет
-        required VoidCallback onTap,    // Обработчик нажатия
-      }) {
-    // Анимация трансформации масштаба и прозрачности при появлении
-    return TweenAnimationBuilder(
-      tween: Tween<double>(begin: 0.0, end: 1.0), // Анимация от 0 к 1
-      duration: const Duration(milliseconds: 400), // Длительность анимации
-      curve: Curves.easeOutCubic, // Плавная кривая ускорения
-      builder: (context, double value, child) {
-        // Применяем масштабирование и прозрачность
-        return Transform.scale(
-          scale: value, // Масштаб от 0 до 1
-          child: Opacity(
-            opacity: value, // Прозрачность от 0 до 1
-            child: child,
-          ),
-        );
-      },
-      child: Card(
-        elevation: 1, // Убираем тень (используем градиент вместо тени)
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24), // Скруглённые углы
+
+  // Мини-карточка статистики: иконка / значение / подпись
+
+  Widget _quickStat(IconData icon, String value, String label) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+        decoration: BoxDecoration(
+          color: _lilac,
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(24), // Анимация нажатия
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              color:  Colors.white.withOpacity(0.85),
+        child: Column(
+          children: [
+            Icon(icon, color: _forest, size: 22),
+            const SizedBox(height: 6),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: _forest,
+              ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center, // Центрируем содержимое
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11, color: _muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Иконка AppBar с бейджем. Если count == 0 — бейдж скрыт.
+  Widget _badgedIcon({
+    required IconData icon,
+    required String tooltip,
+    required int count,
+    required VoidCallback onTap,
+  }) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(tooltip: tooltip, icon: Icon(icon), onPressed: onTap),
+        if (count > 0)
+          Positioned(
+            right: 4,
+            top: 4,
+            child: CircleAvatar(
+              radius: 9,
+              backgroundColor: _gold,
+              child: Text(
+                '$count',
+                style: const TextStyle(fontSize: 10, color: _forest),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+
+  // Плитка навигации: иконка + заголовок + подпись + chevron.
+  // Цвет фона задаётся параметром color — для визуального разделения
+  // разделов (меню зелёное, рекомендации золотые, бар розовый).
+
+  Widget _navTile(
+      BuildContext context, {
+        required IconData icon,
+        required String title,
+        required String subtitle,
+        required Color color,
+        required String route,
+        Object? arguments,
+        bool enabled = true,
+      }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      child: Material(
+        color: color,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: enabled
+              ? () => Navigator.pushNamed(context, route,
+              arguments: arguments)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
               children: [
-                // Круглый контейнер для иконки
+                // Иконка в белом кружке — визуальный акцент
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: color.withOpacity(0.1),
-                    shape: BoxShape.circle, // Круглая форма
+                    color: Colors.white.withOpacity(0.6),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(icon, size: 48, color: color),
+                  child: Icon(icon, color: _forest, size: 22),
                 ),
-                const SizedBox(height: 12),
-                // Заголовок категории
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: _forest,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: _muted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                // Подзаголовок
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
+                const Icon(Icons.chevron_right, color: _forest),
               ],
             ),
           ),
