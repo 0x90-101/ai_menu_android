@@ -177,13 +177,12 @@ class MyApp extends StatelessWidget {
               //   • если пришёл List<dynamic> → приводим к List<String>.
               '/recommendations': (ctx) {
                 final args =
-                ModalRoute.of(ctx)!.settings.arguments as Map;
+                    ModalRoute.of(ctx)!.settings.arguments as Map;
+
                 return RecommendationsScreen(
                   tags: (args['tags'] as List?)?.cast<String>() ?? [],
-                  allergies:
-                  (args['allergies'] as List?)?.cast<String>() ?? [],
-                  restrictions:
-                  (args['restrictions'] as List?)?.cast<String>() ?? [],
+                  allergies: (args['allergies'] as List?)?.cast<String>() ?? [],
+                  restrictions: (args['restrictions'] as List?)?.cast<String>() ?? [],
                 );
               },
             },
