@@ -1,206 +1,538 @@
-// Экран «Корзина» и оформление заказа.
-//
-// Что делает:
-//   • показывает список позиций из CartProvider;
-//   • позволяет менять количество (+/−) и очищать;
-//   • даёт выбрать способ оплаты;
-//   • по кнопке «Подтвердить заказ»:
-//       1) если авторизован — создаёт заказ через API;
-//       2) если нет / сервер упал — оформляет в демо-режиме;
-//       3) добавляет заказ в OrderProvider (чтобы он появился в истории);
-//       4) чистит корзину;
-//       5) переходит на экран «Мои заказы».
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../providers/cart_provider.dart';
 import '../providers/order_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/preference_provider.dart';
 import '../services/api_service.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
 
   @override
-  State<CartScreen> createState() => _CartScreenState();
+  State<CartScreen> createState() =>
+      _CartScreenState();
 }
 
 class _CartScreenState extends State<CartScreen> {
-  /// Выбранный способ оплаты. Хранится локально в state,
-  /// потому что в заказ уходит только в демо-режиме (на сервер — нет).
-  String _paymentMethod = 'Банковская карта';
+  static const _forest = Color(0xFF174B38);
+  static const _cream = Color(0xFFFBF7EC);
+
+  final _tableController = TextEditingController(
+    text: '1',
+  );
+
+  bool _isSubmitting = false;
 
   @override
-  Widget build(BuildContext context) {
-    // Подписка: при изменении корзины экран перестроится автоматически.
-    final cart = context.watch<CartProvider>();
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Корзина')),
-
-      // Пустая корзина — сразу понятный текст вместо пустого ListView.
-      body: cart.items.isEmpty
-          ? const Center(child: Text('Корзина пуста. Откройте меню.'))
-          : ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          // Позиции корзины
-          // Каждая позиция — ListTile с названием, ценой × количеством
-          // и кнопками [−] [N] [+].
-          ...cart.items.map((e) => ListTile(
-            title: Text(e.dish.name),
-            subtitle: Text(
-                '${e.dish.price.toStringAsFixed(0)} ₽ × ${e.quantity}'),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // [−] — updateQuantity(dishId, qty - 1).
-                // При qty == 1 → newQuantity = 0 → позиция удалится
-
-                IconButton(
-                  icon: const Icon(Icons.remove),
-                  onPressed: () => cart.updateQuantity(
-                      e.dish.id, e.quantity - 1),
-                ),
-                Text('${e.quantity}'),
-                // [+] — addToCart(dish) → quantity++.
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  onPressed: () => cart.addToCart(e.dish),
-                ),
-              ],
-            ),
-          )),
-
-          const Divider(),
-
-          // Итог
-          Text('Итого: ${cart.totalPrice.toStringAsFixed(0)} ₽',
-              style: const TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.bold)),
-
-          const SizedBox(height: 16),
-
-          // Способ оплаты
-          const Text('Способ оплаты'),
-          DropdownButtonFormField<String>(
-            value: _paymentMethod,
-            items: const [
-              'Банковская карта',
-              'СБП',
-              'Оплата при получении',
-            ]
-                .map((x) =>
-                DropdownMenuItem(value: x, child: Text(x)))
-                .toList(),
-            onChanged: (v) =>
-                setState(() => _paymentMethod = v ?? _paymentMethod),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Кнопка оформления
-          FilledButton(
-            onPressed: () => _placeOrder(context),
-            child: Text(
-                'Подтвердить заказ • ${cart.totalPrice.toStringAsFixed(0)} ₽'),
-          ),
-        ],
-      ),
-    );
+  void dispose() {
+    _tableController.dispose();
+    super.dispose();
   }
 
-  /// Оформление заказа — главный метод экрана.
-  ///
-  /// Шаги:
-  ///   1. Снимок позиций (itemsCopy) ДО очистки корзины — иначе
-  ///      ApiService.createOrder получит пустой список.
-  ///   2. Если пользователь авторизован — пытаемся создать заказ
-  ///      на сервере (POST /orders/). При ошибке (сеть, 4xx, 5xx)
-  ///      молча переходим в демо-режим.
-  ///   3. ВСЕГДА добавляем OrderInfo в OrderProvider —
-  ///      иначе история заказов останется пустой.
-  ///   4. Чистим корзину (clearCart).
-  ///   5. Навигация: сначала возвращаемся в /home
-  ///      (pushNamedAndRemoveUntil), потом пушим /orders.
-  ///      Так «back» из истории ведёт стабильно на /home,
-  ///      а не в пустую корзину.
-  Future<void> _placeOrder(BuildContext context) async {
-    // read (не watch) — метод не перестраивает виджет,
-    // просто получает доступ к провайдерам.
+  void _message(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(text)),
+      );
+  }
+
+  Future<void> _placeOrder() async {
+    if (_isSubmitting) return;
+
     final cart = context.read<CartProvider>();
     final auth = context.read<AuthProvider>();
-    final orderProv = context.read<OrderProvider>();
+    final prefs = context.read<PreferenceProvider>();
+    final orders = context.read<OrderProvider>();
 
-    // Снимок итоговой суммы и позиций — до очистки корзины.
-    final total = cart.totalPrice;
-    final itemsCopy = List.of(cart.items);
+    if (cart.items.isEmpty) return;
 
-    int? orderId;
-    bool online = false;
+    final tableNumber = int.tryParse(
+      _tableController.text.trim(),
+    );
 
-    // 1) Пытаемся оформить на сервере
-    // Только если авторизован: гостевые заказы не отправляем на сервер
-    // (упрощение — в реальном приложении можно использовать
-    // ApiService.registerGuest + createOrder).
-    if (auth.isAuthenticated && auth.token != null) {
-      try {
-        final res = await ApiService.createOrder(
-          items: itemsCopy,
-          tableNumber: 1, // номер стола — сейчас фиксированный
-          token: auth.token!,
-          userId: auth.userId ?? 0,
+    if (tableNumber == null || tableNumber <= 0) {
+      _message('Укажите корректный номер столика');
+      return;
+    }
+
+    for (final item in cart.items) {
+      if (!item.dish.isAvailable ||
+          !prefs.isAllowed(item.dish)) {
+        _message(
+          '${item.dish.name} недоступно для заказа',
         );
-        orderId = res['id'] as int?;
-        online = true;
-      } catch (e) {
-        // Не падаем — работаем в демо.
-        // Пользователь всё равно получит подтверждение заказа.
-        debugPrint('createOrder failed: $e');
+        return;
+      }
+
+      if (item.dish.alcohol &&
+          (!auth.isAuthenticated ||
+              !auth.canOrderAlcohol)) {
+        _message(
+          'Для заказа алкоголя необходим '
+              'аккаунт с возрастом 18+',
+        );
+        return;
       }
     }
 
-    // 2) ВСЕГДА добавляем заказ в OrderProvider
-    // Даже если сервер упал — заказ должен появиться в истории.
-    // localId — серверный id, либо сгенерированный локально
-    // (уникальный в пределах миллисекунды).
-    final localId =
-        orderId ?? (DateTime.now().millisecondsSinceEpoch % 100000);
+    setState(() {
+      _isSubmitting = true;
+    });
 
-    orderProv.addOrder(OrderInfo(
-      id: localId,
-      status: 'Принят',
-      totalPrice: total,
-      tableNumber: 1,
-      createdAt: DateTime.now(),
-    ));
+    try {
+      final result = await ApiService.createOrder(
+        items: List.of(cart.items),
+        tableNumber: tableNumber,
 
-    // 3) Чистим корзину
-    cart.clearCart();
+        token: auth.isAuthenticated
+            ? auth.token
+            : null,
 
-    // 4) Навигация и уведомление
-    // Проверяем mounted: между await и синхронным кодом виджет мог
-    // быть удалён из дерева (например, пользователь нажал back).
-    if (!mounted) return;
+        userId: auth.isAuthenticated
+            ? auth.userId
+            : null,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          online
-              ? 'Заказ №$localId отправлен на кухню'
-              : 'Заказ №$localId оформлен (демо)',
+      final id = result['id'] as int;
+
+      final total = double.tryParse(
+        result['total_price'].toString(),
+      );
+
+      if (total == null) {
+        throw Exception(
+          'Сервер не вернул стоимость заказа',
+        );
+      }
+
+      orders.addOrder(
+        OrderInfo(
+          id: id,
+          status: result['status']?.toString()
+              ?? 'В обработке',
+          totalPrice: total,
+          tableNumber: tableNumber,
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      cart.clearCart();
+
+      if (!mounted) return;
+
+      _message('Заказ №$id отправлен');
+
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/home',
+            (_) => false,
+      );
+
+      Navigator.pushNamed(context, '/orders');
+
+    } catch (e) {
+      if (!mounted) return;
+
+      _message(
+        'Заказ не подтверждён. '
+            'Проверьте его наличие на сервере. $e',
+      );
+
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = context.watch<CartProvider>();
+    final prefs = context.watch<PreferenceProvider>();
+    final auth = context.watch<AuthProvider>();
+
+    final totalQuantity = cart.items.fold<int>(
+      0,
+          (sum, item) => sum + item.quantity,
+    );
+
+    return PopScope(
+      canPop: !_isSubmitting,
+
+      child: Scaffold(
+        backgroundColor: _cream,
+
+        appBar: AppBar(
+          title: const Text('Корзина'),
+
+          actions: [
+            if (cart.items.isNotEmpty)
+              IconButton(
+                tooltip: 'Очистить корзину',
+
+                onPressed: _isSubmitting
+                    ? null
+                    : () => cart.clearCart(),
+
+                icon: const Icon(
+                  Icons.delete_outline,
+                ),
+              ),
+          ],
+        ),
+
+        body: cart.items.isEmpty
+            ? Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+
+            children: [
+              const Icon(
+                Icons.shopping_cart_outlined,
+                size: 78,
+                color: _forest,
+              ),
+
+              const SizedBox(height: 18),
+
+              const Text(
+                'Ваша корзина пуста',
+
+                style: TextStyle(
+                  color: _forest,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              const Text(
+                'Добавьте любимые блюда и напитки',
+              ),
+
+              const SizedBox(height: 24),
+
+              FilledButton(
+                onPressed: () =>
+                    Navigator.pushNamed(
+                      context,
+                      '/menu',
+                    ),
+
+                child: const Text(
+                  'Перейти в меню',
+                ),
+              ),
+            ],
+          ),
+        )
+            : ListView(
+          padding: const EdgeInsets.all(16),
+
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+
+              decoration: BoxDecoration(
+                color: _forest,
+                borderRadius:
+                BorderRadius.circular(22),
+              ),
+
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.shopping_bag_outlined,
+                    color: Color(0xFFFFD35A),
+                    size: 42,
+                  ),
+
+                  const SizedBox(width: 14),
+
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment:
+                      CrossAxisAlignment.start,
+
+                      children: [
+                        const Text(
+                          'Ваш заказ',
+
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight:
+                            FontWeight.bold,
+                          ),
+                        ),
+
+                        Text(
+                          '$totalQuantity шт.',
+
+                          style: const TextStyle(
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            for (final item in cart.items)
+              Card(
+                color: Colors.white,
+                margin: const EdgeInsets.only(
+                  bottom: 12,
+                ),
+
+                child: Padding(
+                  padding:
+                  const EdgeInsets.all(14),
+
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor:
+                            const Color(
+                              0xFFE2ECE4,
+                            ),
+
+                            child: Icon(
+                              item.dish.icon,
+                              color: _forest,
+                            ),
+                          ),
+
+                          const SizedBox(width: 12),
+
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment:
+                              CrossAxisAlignment.start,
+
+                              children: [
+                                Text(
+                                  item.dish.name,
+
+                                  style:
+                                  const TextStyle(
+                                    fontWeight:
+                                    FontWeight.bold,
+                                    fontSize: 16,
+                                  ),
+                                ),
+
+                                const SizedBox(
+                                  height: 4,
+                                ),
+
+                                Text(
+                                  item.dish.categoryName
+                                      == 'Бар'
+                                      ? 'Напиток'
+                                      : 'Блюдо',
+
+                                  style:
+                                  const TextStyle(
+                                    color: Colors.grey,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const Divider(height: 24),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${item.totalPrice.toStringAsFixed(2)} ₽',
+
+                              style:
+                              const TextStyle(
+                                color: _forest,
+                                fontSize: 18,
+                                fontWeight:
+                                FontWeight.bold,
+                              ),
+                            ),
+                          ),
+
+                          IconButton(
+                            onPressed: _isSubmitting
+                                ? null
+                                : () => cart
+                                .updateQuantity(
+                              item.dish.id,
+                              item.quantity - 1,
+                            ),
+
+                            icon: const Icon(
+                              Icons.remove_circle_outline,
+                            ),
+                          ),
+
+                          Text('${item.quantity}'),
+
+                          IconButton(
+                            onPressed: _isSubmitting ||
+                                !item.dish.isAvailable ||
+                                !prefs.isAllowed(
+                                  item.dish,
+                                ) ||
+                                (item.dish.alcohol &&
+                                    !auth.canOrderAlcohol)
+                                ? null
+                                : () => cart.addToCart(
+                              item.dish,
+                            ),
+
+                            icon: const Icon(
+                              Icons.add_circle_outline,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            const SizedBox(height: 10),
+
+            const Text(
+              'Номер столика',
+
+              style: TextStyle(
+                color: _forest,
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            TextField(
+              controller: _tableController,
+              enabled: !_isSubmitting,
+
+              keyboardType: TextInputType.number,
+
+              decoration: const InputDecoration(
+                prefixIcon: Icon(
+                  Icons.table_restaurant,
+                ),
+                hintText: 'Введите номер столика',
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            Container(
+              padding: const EdgeInsets.all(20),
+
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius:
+                BorderRadius.circular(20),
+              ),
+
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Итого к оплате',
+
+                      style: TextStyle(
+                        color: _forest,
+                        fontSize: 17,
+                      ),
+                    ),
+                  ),
+
+                  Text(
+                    '${cart.totalPrice.toStringAsFixed(2)} ₽',
+
+                    style: const TextStyle(
+                      color: _forest,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _forest,
+                foregroundColor: Colors.white,
+
+                minimumSize:
+                const Size.fromHeight(54),
+              ),
+
+              onPressed: _isSubmitting
+                  ? null
+                  : _placeOrder,
+
+              icon: _isSubmitting
+                  ? const SizedBox(
+                width: 20,
+                height: 20,
+
+                child:
+                CircularProgressIndicator(
+                  strokeWidth: 2,
+                ),
+              )
+                  : const Icon(
+                Icons.check_circle_outline,
+              ),
+
+              label: Text(
+                _isSubmitting
+                    ? 'Отправляем заказ...'
+                    : 'Подтвердить заказ',
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            const Text(
+              'Заказ будет оформлен после '
+                  'подтверждения сервером.',
+
+              textAlign: TextAlign.center,
+
+              style: TextStyle(
+                color: Colors.black54,
+                fontSize: 12,
+              ),
+            ),
+
+            const SizedBox(height: 24),
+          ],
         ),
       ),
     );
-
-    // Возвращаемся в /home, убирая корзину и всё после неё из стека.
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      '/home',
-          (route) => route.settings.name == '/home' || route.isFirst,
-    );
-
-    // И поверх /home пушим историю заказов — back из неё ведёт на /home.
-    Navigator.pushNamed(context, '/orders');
   }
 }

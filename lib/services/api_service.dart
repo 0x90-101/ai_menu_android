@@ -28,13 +28,10 @@ class ApiService {
 
   /// Загрузка сохранённого URL из SharedPreferences.
   /// Вызывается один раз в main() перед runApp().
-  static Future<void> loadBaseUrl() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString('server_url');
-    if (saved != null && saved.isNotEmpty) {
-      _baseUrl = saved;
-    }
-  }
+static Future<void> loadBaseUrl() async {
+final prefs = await SharedPreferences.getInstance();
+await prefs.setString('server_url', _baseUrl);
+}
 
   /// Изменение baseUrl на лету (из настроек или после логина).
   /// Сохраняется в SharedPreferences — переживает перезапуск.
@@ -188,13 +185,25 @@ class ApiService {
 
   static Future<List<dynamic>> getAllDrinks() async {
     final response = await http.get(
-      Uri.parse('$_baseUrl/admin/bar-items'),
+      Uri.parse('$_baseUrl/mobile/menu/drinks'),
       headers: {'Content-Type': 'application/json'},
-    );
-    if (response.statusCode == 200) return jsonDecode(response.body);
-    throw Exception('Failed to load drinks');
-  }
+    ).timeout(const Duration(seconds: 15));
 
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Ошибка загрузки бара: ${response.statusCode}',
+      );
+    }
+
+    final data = jsonDecode(response.body);
+
+    if (data['success'] != true ||
+        data['drinks'] is! List) {
+      throw Exception('Некорректный ответ сервера');
+    }
+
+    return data['drinks'] as List<dynamic>;
+  }
   // Заказы
 
   /// GET /orders/ — история заказов авторизованного пользователя.
@@ -223,30 +232,106 @@ class ApiService {
   static Future<Map<String, dynamic>> createOrder({
     required List<CartItem> items,
     required int tableNumber,
-    required String token,
-    required int userId,
+    String? token,
+    int? userId,
   }) async {
-    final dishIds = items.map((item) => item.dish.id).toList();
+    final dishIds = <int>[];
+    final barItemIds = <int>[];
+    final expectedItems = <Map<String, dynamic>>[];
+
+    for (final item in items) {
+      final dish = item.dish;
+
+      if (item.quantity <= 0) {
+        throw Exception('Некорректное количество');
+      }
+
+      final isBar = dish.categoryName == 'Бар';
+
+      if (isBar) {
+        if (dish.id >= 0) {
+          throw Exception(
+            'Обновите меню бара перед заказом',
+          );
+        }
+
+        barItemIds.addAll(
+          List<int>.filled(
+            item.quantity,
+            dish.id.abs(),
+          ),
+        );
+      } else {
+        if (dish.id <= 0) {
+          throw Exception('Некорректный ID блюда');
+        }
+
+        dishIds.addAll(
+          List<int>.filled(
+            item.quantity,
+            dish.id,
+          ),
+        );
+      }
+
+      expectedItems.add({
+        'kind': isBar ? 'bar' : 'dish',
+        'id': dish.id.abs(),
+        'name': dish.name,
+        'price': dish.price,
+      });
+    }
+
     final response = await http.post(
       Uri.parse('$_baseUrl/orders/'),
+
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
+
+        if (token != null && token.isNotEmpty)
+          'Authorization': 'Bearer $token',
       },
+
       body: jsonEncode({
-        'user_id': userId,
+        if (userId != null)
+          'user_id': userId,
+
         'table_number': tableNumber,
         'dish_ids': dishIds,
+        'bar_item_ids': barItemIds,
+        'expected_items': expectedItems,
       }),
+    ).timeout(const Duration(seconds: 20));
+
+    final data = jsonDecode(
+      utf8.decode(response.bodyBytes),
     );
+
     if (response.statusCode != 200) {
-      throw Exception('Failed to create order');
+      throw Exception(
+        data is Map
+            ? data['detail'] ?? 'Ошибка сервера'
+            : 'Ошибка оформления заказа',
+      );
     }
-    final Map<String, dynamic> data = jsonDecode(response.body);
-    // db_order_id — внутренний ID заказа в БД (в отличие от какого-нибудь order_number). Используется для status/payment/review.
-    final orderId = data['db_order_id'] as int?;
-    if (orderId == null) throw Exception('Order ID not found in response');
-    return {'id': orderId, ...data};
+
+    if (data is! Map ||
+        data['success'] != true) {
+      throw Exception('Заказ не подтверждён сервером');
+    }
+
+    final orderId = int.tryParse(
+      data['db_order_id'].toString(),
+    );
+
+    if (orderId == null) {
+      throw Exception('Сервер не вернул ID заказа');
+    }
+
+    return {
+      ...Map<String, dynamic>.from(data),
+      'id': orderId,
+    };
   }
 
   /// POST /mobile/guest/order/update — обновление гостевого заказа.

@@ -17,6 +17,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String? _error;
   bool _submitted = false;
+  bool _hidePassword = true;
 
   @override
   void dispose() {
@@ -75,16 +76,39 @@ class _LoginScreenState extends State<LoginScreen> {
 
             TextFormField(
               controller: _passCtrl,
-              obscureText: true,
+              obscureText: _hidePassword,
+              autocorrect: false,
+              enableSuggestions: false,
               textInputAction: TextInputAction.done,
               autofillHints: const [AutofillHints.password],
+
               validator: (value) =>
               (value ?? '').isEmpty
                   ? 'Введите пароль'
                   : null,
+
               onFieldSubmitted: (_) => _login(auth),
-              decoration: const InputDecoration(
+
+              decoration: InputDecoration(
                 labelText: 'Пароль',
+
+                suffixIcon: IconButton(
+                  tooltip: _hidePassword
+                      ? 'Показать пароль'
+                      : 'Скрыть пароль',
+
+                  icon: Icon(
+                    _hidePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+
+                  onPressed: () {
+                    setState(() {
+                      _hidePassword = !_hidePassword;
+                    });
+                  },
+                ),
               ),
             ),
 
@@ -101,8 +125,10 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 18),
 
             FilledButton(
-              onPressed:
-              auth.isLoading ? null : () => _login(auth),
+              onPressed: auth.isLoading
+                  ? null
+                  : () => _login(auth),
+
               child: auth.isLoading
                   ? const CircularProgressIndicator(
                 color: Colors.white,
@@ -118,6 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     context,
                     '/register',
                   ),
+
               child: const Text(
                 'Нет аккаунта? Зарегистрироваться',
               ),

@@ -1,21 +1,8 @@
-// Экран «Бар» (18+).
-//
-// Что делает:
-//   • получает список напитков с сервера (GET /admin/dishes);
-//   • фильтрует по categoryName == 'Бар' (алкоголь);
-//   • применяет PreferenceProvider.isAllowed — скрывает 18+,
-//     если возраст < ageLimit;
-//   • fallback на demoDishes, если сервер недоступен (демо-режим);
-//   • показывает предупреждение о возрастных ограничениях.
-//
-// Используется из:
-//   • HomeScreen — плитка «Бар 18+»;
-//   • SurveyScreen — кнопка «Перейти в бар».
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../data/demo_dishes.dart';
+
 import '../models/dish.dart';
+import '../providers/cart_provider.dart';
 import '../providers/preference_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/dish_card.dart';
@@ -28,154 +15,297 @@ class BarScreen extends StatefulWidget {
 }
 
 class _BarScreenState extends State<BarScreen> {
-  /// Будущий результат загрузки. Хранится в state, чтобы:
-  ///   • не запускать _load() на каждом build;
-  ///   • можно было перезагрузить через setState → FutureBuilder перезапустится.
-  late Future<_BarData> _future;
+  static const _forest = Color(0xFF174B38);
+  static const _cream = Color(0xFFFBF7EC);
+
+  late Future<List<Dish>> _drinks;
 
   @override
   void initState() {
     super.initState();
-    _future = _load(); // запускаем загрузку один раз при открытии экрана
+    _drinks = _load();
   }
 
-  /// Загрузка данных о напитках.
-  ///
-  /// Логика:
-  ///   1) Пытаемся получить ВСЁ меню с сервера (GET /admin/dishes);
-  ///   2) Если получилось — берём только 'Бар';
-  ///   3) Если сервер недоступен или бар пустой — fallback на demoDishes.
-  ///
-  /// Возвращает _BarData с флагом online, чтобы UI показал
-  /// «Онлайн» / «Демо-режим».
-  Future<_BarData> _load() async {
-    try {
-      // Берём напитки с сервера (эндпоинт /admin/bar-items или /admin/dishes)
-      final dishes = await ApiService.getAllDishes();
-      final bar = dishes.where((d) => d.categoryName == 'Бар').toList();
-      if (bar.isNotEmpty) {
-        return _BarData(dishes: bar, online: true);
+  bool _isTrue(dynamic value) {
+    return value == true ||
+        value == 1 ||
+        value == '1' ||
+        value == 'true';
+  }
+
+  Future<List<Dish>> _load() async {
+    final data = await ApiService.getAllDrinks();
+
+    final drinks = <Dish>[];
+
+    for (final raw in data) {
+      if (raw is! Map) continue;
+
+      final item = Map<String, dynamic>.from(raw);
+
+      final id = int.tryParse(
+        item['id'].toString(),
+      );
+
+      final price = double.tryParse(
+        item['price'].toString(),
+      );
+
+      if (id == null ||
+          id <= 0 ||
+          price == null ||
+          !price.isFinite ||
+          price < 0) {
+        continue;
       }
-    } catch (_) {
-      // Молча игнорируем — сработает fallback ниже.
-      // В реальном приложении можно показать SnackBar «Сервер недоступен»,
-      // но для UX лучше тихо переключиться на демо-режим.
+
+      final alcoholValue = item['is_alcoholic'];
+
+      final alcohol =
+          alcoholValue != false &&
+              alcoholValue != 0 &&
+              alcoholValue != '0' &&
+              alcoholValue != 'false';
+
+      drinks.add(
+        Dish(
+          id: -id,
+          name: item['name']?.toString() ?? 'Напиток',
+          description:
+          item['description']?.toString() ?? '',
+          price: price,
+          isAvailable: _isTrue(item['is_available']),
+          categoryName: 'Бар',
+          alcohol: alcohol,
+          ageLimit: alcohol ? 18 : null,
+          tags: item['tags'] is List
+              ? (item['tags'] as List)
+              .whereType<String>()
+              .toList()
+              : const [],
+          icon: alcohol
+              ? Icons.local_bar
+              : Icons.local_cafe,
+        ),
+      );
     }
-    return _BarData(
-      dishes: demoDishes.where((d) => d.categoryName == 'Бар').toList(),
-      online: false,
-    );
+
+    return drinks;
   }
 
-  /// Перезагрузка — по кнопке в AppBar.
-  /// setState → build → FutureBuilder заново запрашивает _future.
-  void _reload() => setState(() => _future = _load());
+  void _reload() {
+    setState(() {
+      _drinks = _load();
+    });
+  }
+
+  Future<void> _refresh() async {
+    _reload();
+
+    try {
+      await _drinks;
+    } catch (_) {
+      // Ошибка отображается через FutureBuilder.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Подписка на предпочтения: возраст, аллергии, диета.
-    // При изменении (например, в SurveyScreen) экран перестроится.
     final prefs = context.watch<PreferenceProvider>();
+    final cart = context.watch<CartProvider>();
 
     return Scaffold(
+      backgroundColor: _cream,
+
       appBar: AppBar(
         title: const Text('Бар'),
+
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            tooltip: 'Корзина',
+
+            onPressed: () =>
+                Navigator.pushNamed(context, '/cart'),
+
+            icon: Stack(
+              clipBehavior: Clip.none,
+
+              children: [
+                const Icon(Icons.shopping_cart_outlined),
+
+                if (cart.itemCount > 0)
+                  Positioned(
+                    right: -7,
+                    top: -7,
+
+                    child: CircleAvatar(
+                      radius: 9,
+                      backgroundColor:
+                      const Color(0xFFFFD35A),
+
+                      child: Text(
+                        '${cart.itemCount}',
+
+                        style: const TextStyle(
+                          color: _forest,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          IconButton(
             onPressed: _reload,
-            tooltip: 'Обновить с сервера',
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Обновить меню',
           ),
         ],
       ),
-      body: FutureBuilder<_BarData>(
-        future: _future,
-        builder: (context, snap) {
-          // Пока грузится — показываем спиннер
-          if (!snap.hasData) {
-            return const Center(child: CircularProgressIndicator());
+
+      body: FutureBuilder<List<Dish>>(
+        future: _drinks,
+
+        builder: (context, snapshot) {
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
           }
 
-          final data = snap.data!;
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
 
-          // Главный фильтр: 18+ и аллергии.
-          // Если возраст < 18 — isAllowed вернёт false для всех алкогольных,
-          // и список будет пустым.
-          final items = data.dishes.where(prefs.isAllowed).toList();
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // Бейдж режима (Онлайн / Демо)
-              Row(
-                children: [
-                  Icon(
-                    data.online ? Icons.cloud_done : Icons.cloud_off,
-                    size: 16,
-                    color:
-                    data.online ? Colors.green : Colors.orange,
+                  children: [
+                    const Icon(
+                      Icons.cloud_off,
+                      size: 60,
+                      color: _forest,
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    const Text(
+                      'Не удалось загрузить меню бара',
+
+                      textAlign: TextAlign.center,
+
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    Text(
+                      '${snapshot.error}',
+                      textAlign: TextAlign.center,
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    FilledButton.icon(
+                      onPressed: _reload,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Повторить'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final drinks = (snapshot.data ?? <Dish>[])
+              .where((dish) {
+            if (!dish.isAvailable) return false;
+
+            return prefs.isAllowed(dish);
+          })
+              .toList();
+
+          return RefreshIndicator(
+            onRefresh: _refresh,
+
+            child: ListView(
+              physics:
+              const AlwaysScrollableScrollPhysics(),
+
+              padding: const EdgeInsets.all(16),
+
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.cloud_done,
+                      color: Colors.green,
+                      size: 18,
+                    ),
+
+                    const SizedBox(width: 8),
+
+                    const Text(
+                      'Онлайн • данные с сервера',
+
+                      style: TextStyle(
+                        color: Colors.green,
+                        fontSize: 12,
+                      ),
+                    ),
+
+                    const Spacer(),
+
+                    Text('${drinks.length} поз.'),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+
+                Container(
+                  padding: const EdgeInsets.all(14),
+
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF1D5),
+                    borderRadius:
+                    BorderRadius.circular(16),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    data.online
-                        ? 'Онлайн • данные с сервера'
-                        : 'Демо-режим • локальные данные',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color:
-                      data.online ? Colors.green : Colors.orange,
+
+                  child: Text(
+                    prefs.canOrderAlcohol
+                        ? '18+ Алкогольные напитки доступны '
+                        'совершеннолетним.'
+                        : 'Алкогольные позиции скрыты.',
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                if (drinks.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(30),
+
+                    child: Text(
+                      'Нет доступных напитков',
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 8),
 
-              // Плашка 18+
-              // Показывает пользователю, почему он видит / не видит алкоголь.
-              // prefs.canOrderAlcohol = (age >= 18).
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF0D8),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  prefs.canOrderAlcohol
-                      ? '18+ Алкогольные предложения доступны совершеннолетним.'
-                      : '18+ Алкогольные позиции скрыты: возраст ${prefs.age} лет.',
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Список напитков
-              // Если items пуст (все скрыты по возрасту) — DishCard
-              // просто не отрисуется, но текст ниже объяснит ситуацию.
-              ...items.map((d) => DishCard(dish: d)),
-
-              // Пояснение для < 18 ─
-              if (prefs.age < 18)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Text(
-                    'Для вашего возраста доступны только безалкогольные напитки.',
-                    style: TextStyle(color: Color(0xFF817C82)),
-                  ),
-                ),
-            ],
+                for (final drink in drinks)
+                  DishCard(dish: drink),
+              ],
+            ),
           );
         },
       ),
     );
   }
-}
-
-/// Вспомогательный класс: результат загрузки.
-///
-/// dishes — список напитков (серверных или демо);
-/// online — флаг, откуда пришли данные (для бейджа в UI).
-class _BarData {
-  final List<Dish> dishes;
-  final bool online;
-
-  _BarData({required this.dishes, required this.online});
 }

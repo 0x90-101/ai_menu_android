@@ -19,6 +19,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   String? _error;
   bool _submitted = false;
+  bool _hidePassword = true;
 
   @override
   void dispose() {
@@ -53,9 +54,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             (_) => false,
       );
     } else {
-      setState(
-            () => _error = 'Не удалось зарегистрироваться',
-      );
+      setState(() {
+        _error = 'Не удалось зарегистрироваться';
+      });
     }
   }
 
@@ -67,13 +68,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       appBar: AppBar(
         title: const Text('Регистрация'),
       ),
+
       body: Form(
         key: _formKey,
+
         autovalidateMode: _submitted
             ? AutovalidateMode.onUserInteraction
             : AutovalidateMode.disabled,
+
         child: ListView(
           padding: const EdgeInsets.all(18),
+
           children: [
             AuthEmailField(controller: _emailCtrl),
 
@@ -81,17 +86,47 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
             TextFormField(
               controller: _passCtrl,
-              obscureText: true,
+              obscureText: _hidePassword,
+              autocorrect: false,
+              enableSuggestions: false,
               textInputAction: TextInputAction.next,
+
               autofillHints: const [
                 AutofillHints.newPassword,
               ],
-              validator: (value) =>
-              (value ?? '').isEmpty
-                  ? 'Введите пароль'
-                  : null,
-              decoration: const InputDecoration(
+
+              validator: (value) {
+                if ((value ?? '').isEmpty) {
+                  return 'Введите пароль';
+                }
+
+                if (value!.length < 6) {
+                  return 'Минимум 6 символов';
+                }
+
+                return null;
+              },
+
+              decoration: InputDecoration(
                 labelText: 'Пароль',
+
+                suffixIcon: IconButton(
+                  tooltip: _hidePassword
+                      ? 'Показать пароль'
+                      : 'Скрыть пароль',
+
+                  icon: Icon(
+                    _hidePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+
+                  onPressed: () {
+                    setState(() {
+                      _hidePassword = !_hidePassword;
+                    });
+                  },
+                ),
               ),
             ),
 
@@ -101,20 +136,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
               controller: _birthCtrl,
               keyboardType: TextInputType.number,
               textInputAction: TextInputAction.done,
+
               inputFormatters: const [
                 BirthDateFormatter(),
               ],
+
               validator: validateBirthDate,
-              onFieldSubmitted: (_) => _register(auth),
+
+              onFieldSubmitted: (_) =>
+                  _register(auth),
+
               decoration: const InputDecoration(
-                labelText: 'Дата рождения (необязательно)',
+                labelText:
+                'Дата рождения (необязательно)',
                 hintText: 'ДД.ММ.ГГГГ',
-                helperText: 'Введите 8 цифр, например 22.12.2004',
+                helperText:
+                'Введите 8 цифр, например 22.12.2004',
               ),
             ),
 
             if (_error != null) ...[
               const SizedBox(height: 12),
+
               Text(
                 _error!,
                 style: const TextStyle(
@@ -129,6 +172,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               onPressed: auth.isLoading
                   ? null
                   : () => _register(auth),
+
               child: auth.isLoading
                   ? const CircularProgressIndicator(
                 color: Colors.white,
@@ -144,6 +188,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     context,
                     '/login',
                   ),
+
               child: const Text(
                 'Уже есть аккаунт? Войти',
               ),
