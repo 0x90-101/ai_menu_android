@@ -22,7 +22,7 @@ class ApiService {
   // Базовый URL
   // По умолчанию — localhost (эмулятор Android, Windows, Linux).
 
-  static String _baseUrl = 'http://127.0.0.1:8000';
+  static String _baseUrl = 'https://d3384a94-92b1-4c57-a61c-447e3e1a0f56.tunnel4.com';
 
   static String get baseUrl => _baseUrl;
 

@@ -1,33 +1,22 @@
-// Экран анкеты — «Расскажите о себе».
-// Что делает:
-//   • слайдер возраста (1–100);
-//   • чипы аллергий (Орехи, Молоко, Рыба, Глютен);
-//   • dropdown «Режим питания» (Обычное, ПП, Вегетарианство, Сыроедение, Другое);
-//   • dropdown «Стиль приёма пищи» (Быстрое питание, Романтический ужин, …);
-//   • три кнопки: «Готово» → /home, «Рекомендации» → /recommendations, «Бар» → /bar.
-//
-// Используется из:
-//   • RoleScreen — после выбора категории визита;
-//   • ProfileScreen — «Изменить предпочтения»;
-//   • HomeScreen — плитка «Анкета».
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../providers/auth_provider.dart';
 import '../providers/preference_provider.dart';
 
 class SurveyScreen extends StatelessWidget {
   const SurveyScreen({super.key});
 
-  //Справочники для UI
+  static const _forest = Color(0xFF174B38);
+  static const _cream = Color(0xFFFBF7EC);
 
-  /// Список аллергенов для чипов.
-  /// Совпадает с тегами в Dish.tags ('Рыба', 'Молоко', 'Орехи', 'Глютен') —
-  /// поэтому фильтрация в PreferenceProvider.isAllowed работает.
-  static const _allergens = ['Орехи', 'Молоко', 'Рыба', 'Глютен'];
+  static const _allergens = [
+    'Орехи',
+    'Молоко',
+    'Рыба',
+    'Глютен',
+  ];
 
-  /// Варианты режима питания.
-  /// Значение «Вегетарианство» особое — включает фильтрацию по тегу
-  /// в isAllowed
   static const _diets = [
     'Обычное',
     'ПП',
@@ -36,9 +25,6 @@ class SurveyScreen extends StatelessWidget {
     'Другое',
   ];
 
-  /// Варианты стиля приёма пищи.
-  /// Сохраняется в diningStyle, отображается в MenuScreen и
-  /// RecommendationsScreen (заголовок «Стиль: …»).
   static const _styles = [
     'Быстрое питание',
     'Романтический ужин',
@@ -48,150 +34,351 @@ class SurveyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final prefs = context.watch<PreferenceProvider>();
+    final auth = context.watch<AuthProvider>();
+
+    final prefs =
+    context.watch<PreferenceProvider>();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Расскажите о себе')),
+      backgroundColor: _cream,
+
+      appBar: AppBar(
+        title: const Text('Мои предпочтения'),
+      ),
+
       body: ListView(
         padding: const EdgeInsets.all(18),
-        children: [
-          // Возраст
-          Text(
-            'Возраст: ${prefs.age} лет',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          Slider(
-            value: prefs.age.toDouble(), // Slider требует double
-            min: 1,
-            max: 100,
-            divisions: 99, // шаг = 1 год (100 − 1 = 99 делений)
-            label: '${prefs.age}', // подсказка при перетаскивании
-            onChanged: (v) => prefs.setAge(v.round()),
-          ),
 
-          // Предупреждение для тех, кому меньше 18:
-          // в баре алкоголь будет скрыт.
-          if (prefs.age < 18)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                '18+ Алкогольные позиции будут скрыты.',
-                style: TextStyle(
-                    fontSize: 12, color: Colors.orange),
-              ),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(22),
+
+            decoration: BoxDecoration(
+              color: _forest,
+              borderRadius:
+              BorderRadius.circular(24),
             ),
 
-          const SizedBox(height: 8),
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.tune,
+                  size: 38,
+                  color: Color(0xFFFFD35A),
+                ),
 
-          // Аллергии
-          // 4 FilterChip'а в Wrap — переносятся на новую строку,
-          const Text(
-            'Диетические ограничения',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,    // между чипами по горизонтали
-            runSpacing: 8, // между строками
-            children: _allergens.map((item) {
-              final selected = prefs.allergies.contains(item);
-              return FilterChip(
-                label: Text('Аллергия: $item'),
-                selected: selected,
-                onSelected: (_) => prefs.toggleAllergy(item),
-              );
-            }).toList(),
-          ),
+                const SizedBox(height: 12),
 
-          const SizedBox(height: 16),
+                const Text(
+                  'Меню специально для вас',
+                  textAlign: TextAlign.center,
 
-          // Режим питания
-          const Text(
-            'Режим питания',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            value: prefs.dietType,
-            items: _diets
-                .map((x) =>
-                DropdownMenuItem(value: x, child: Text(x)))
-                .toList(),
-            // v может быть null — тогда оставляем текущее значение.
-            onChanged: (v) => prefs.setDiet(v ?? prefs.dietType),
-          ),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
 
-          const SizedBox(height: 16),
+                const SizedBox(height: 8),
 
-          // Стиль приёма пищи
-          const Text(
-            'Стиль приёма пищи',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            value: prefs.diningStyle,
-            items: _styles
-                .map((x) =>
-                DropdownMenuItem(value: x, child: Text(x)))
-                .toList(),
-            onChanged: (v) =>
-                prefs.setDiningStyle(v ?? prefs.diningStyle),
+                Text(
+                  auth.isAuthenticated
+                      ? 'Настройки сохраняются для вашего аккаунта'
+                      : 'Настройки действуют в рамках текущего сеанса',
+
+                  textAlign: TextAlign.center,
+
+                  style: const TextStyle(
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
           ),
 
           const SizedBox(height: 24),
 
-          //  Кнопки навигации
-          // Три кнопки — три пути:
-          //   1) «Готово» /home (хаб, дальше пользователь сам выберет);
-          //   2) «Рекомендации» /recommendations с текущими prefs;
-          //   3) «Бар» /bar (алкоголь отфильтруется по возрасту).
+          _sectionTitle(
+            Icons.cake_outlined,
+            'Возраст',
+          ),
 
-          // 1) Главная кнопка — в хаб. pushNamedAndRemoveUntil
-          //    очищает стек: back из /home = выход из приложения.
+          const SizedBox(height: 10),
+
+          Card(
+            color: Colors.white,
+
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+
+              child: Column(
+                crossAxisAlignment:
+                CrossAxisAlignment.start,
+
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          prefs.hasKnownAge
+                              ? '${prefs.age} лет'
+                              : 'Не указан',
+
+                          style: const TextStyle(
+                            color: _forest,
+                            fontSize: 24,
+                            fontWeight:
+                            FontWeight.bold,
+                          ),
+                        ),
+                      ),
+
+                      if (auth.isAuthenticated)
+                        const Icon(
+                          Icons.lock_outline,
+                          color: _forest,
+                        ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  if (auth.isAuthenticated)
+                    const Text(
+                      'Возраст определяется по дате рождения в аккаунте.',
+                    )
+                  else ...[
+                    const Text(
+                      'Укажите ваш возраст',
+                    ),
+
+                    Slider(
+                      value: prefs.age
+                          .clamp(0, 120)
+                          .toDouble(),
+
+                      min: 0,
+                      max: 120,
+                      divisions: 120,
+
+                      label: prefs.age == 0
+                          ? 'Не указан'
+                          : '${prefs.age}',
+
+                      onChanged: (value) {
+                        prefs.setAge(
+                          value.round(),
+                        );
+                      },
+                    ),
+                  ],
+
+                  if (!prefs.canOrderAlcohol)
+                    const Text(
+                      'Алкогольные позиции скрыты.',
+                      style: TextStyle(
+                        color: Colors.orange,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          _sectionTitle(
+            Icons.health_and_safety_outlined,
+            'Аллергии и ограничения',
+          ),
+
+          const SizedBox(height: 6),
+
+          const Text(
+            'Отметьте продукты, которые вам нельзя употреблять.',
+            style: TextStyle(
+              color: Colors.black54,
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+
+            children: [
+              for (final item in _allergens)
+                FilterChip(
+                  label: Text(item),
+
+                  selected:
+                  prefs.allergies.contains(item),
+
+                  selectedColor:
+                  const Color(0xFFE2ECE4),
+
+                  backgroundColor: Colors.white,
+
+                  checkmarkColor: _forest,
+
+                  onSelected: (_) {
+                    prefs.toggleAllergy(item);
+                  },
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+
+          _sectionTitle(
+            Icons.eco_outlined,
+            'Режим питания',
+          ),
+
+          const SizedBox(height: 10),
+
+          DropdownButtonFormField<String>(
+            value: prefs.dietType,
+
+            items: [
+              for (final diet in _diets)
+                DropdownMenuItem(
+                  value: diet,
+                  child: Text(diet),
+                ),
+            ],
+
+            onChanged: (value) {
+              if (value != null) {
+                prefs.setDiet(value);
+              }
+            },
+          ),
+
+          const SizedBox(height: 24),
+
+          _sectionTitle(
+            Icons.restaurant_menu,
+            'Стиль приёма пищи',
+          ),
+
+          const SizedBox(height: 10),
+
+          DropdownButtonFormField<String>(
+            value: prefs.diningStyle,
+
+            isExpanded: true,
+
+            items: [
+              for (final style in _styles)
+                DropdownMenuItem(
+                  value: style,
+                  child: Text(style),
+                ),
+            ],
+
+            onChanged: (value) {
+              if (value != null) {
+                prefs.setDiningStyle(value);
+              }
+            },
+          ),
+
+          const SizedBox(height: 30),
+
           FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: _forest,
+              minimumSize:
+              const Size.fromHeight(52),
+            ),
+
+            icon: const Icon(Icons.check),
+
+            label: const Text(
+              'Сохранить предпочтения',
+            ),
+
             onPressed: () {
               Navigator.pushNamedAndRemoveUntil(
                 context,
                 '/home',
-                    (_) => false, // false = убрать всё до /home
+                    (_) => false,
               );
             },
-            icon: const Icon(Icons.check),
-            label: const Text('Готово, продолжить'),
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
 
-          // 2) Прямой переход в рекомендации с текущими предпочтениями.
-          //    pushNamed — пользователь может нажать back
-          //    и вернуться на анкету, чтобы поправить настройки.
           OutlinedButton.icon(
-            onPressed: () => Navigator.pushNamed(
-              context,
-              '/recommendations',
-              arguments: {
-                'tags': <String>[], // пока не используем теги
-                'allergies': prefs.allergies.toList(), // Set → List
-                'restrictions': [prefs.dietType],       // один элемент
-              },
-            ),
             icon: const Icon(Icons.auto_awesome),
-            label: const Text('Показать рекомендации'),
+
+            label: const Text(
+              'Подобрать блюда для меня',
+            ),
+
+            onPressed: () {
+              Navigator.pushNamed(
+                context,
+                '/recommendations',
+
+                arguments: {
+                  'tags': <String>[],
+                  'allergies':
+                  prefs.allergies.toList(),
+                  'restrictions': [
+                    prefs.dietType,
+                  ],
+                },
+              );
+            },
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
 
-          // 3) Переход в бар.
-          //    Если возраст < 18, BarScreen покажет «18+ скрыто».
-          //    Аллергии здесь не критичны (в баре мало блюд с рыбой/молоком),
-          //    но isAllowed применяется и там.
           TextButton(
-            onPressed: () => Navigator.pushNamed(context, '/bar'),
+            onPressed: () {
+              Navigator.pushNamed(
+                context,
+                '/bar',
+              );
+            },
+
             child: const Text('Перейти в бар'),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _sectionTitle(
+      IconData icon,
+      String title,
+      ) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          color: _forest,
+        ),
+
+        const SizedBox(width: 8),
+
+        Expanded(
+          child: Text(
+            title,
+
+            style: const TextStyle(
+              color: _forest,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

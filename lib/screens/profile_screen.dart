@@ -1,328 +1,597 @@
-// Экран «Профиль».
-//
-// Что показывает:
-//   • шапку с градиентом: аватар, email (или «Гость»), статус;
-//   • блок «Предпочтения»: возраст, аллергии, диета, стиль, категория визита;
-//   • действия: «Изменить предпочтения», «Войти» / «Выйти».
-//
-// Используется из:
-//   • HomeScreen — иконка в AppBar;
-//   • любой экран через Navigator.pushNamed('/profile').
-
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../models/dish.dart';
 import '../providers/auth_provider.dart';
 import '../providers/preference_provider.dart';
+import '../services/api_service.dart';
+import '../widgets/dish_card.dart';
 
-// Палитра — локальные константы файла.
-
-const _forest = Color(0xFF174B38);   // основной тёмно-зелёный
-const _forest2 = Color(0xFF0E382A);  // для градиента
-const _gold = Color(0xFFFFD35A);     // акцент (бейджи)
-const _cream = Color(0xFFFBF7EC);    // фон экрана
-const _muted = Color(0xFF817C82);    // серый текст
+const _forest = Color(0xFF174B38);
+const _darkForest = Color(0xFF0E382A);
+const _gold = Color(0xFFFFD35A);
+const _cream = Color(0xFFFBF7EC);
+const _muted = Color(0xFF817C82);
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
+  String _formatDate(String? value) {
+    if (value == null) return 'Не указана';
+
+    final date = DateTime.tryParse(value);
+
+    if (date == null) return 'Не указана';
+
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+
+    return '$day.$month.${date.year}';
+  }
+
+  Future<void> _logout(
+      BuildContext context,
+      AuthProvider auth,
+      ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+
+      builder: (ctx) => AlertDialog(
+        title: const Text('Выйти из аккаунта?'),
+
+        content: const Text(
+          'Ваши предпочтения и избранные блюда '
+              'сохранятся на этом устройстве.',
+        ),
+
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Выйти'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await auth.logout();
+
+    if (context.mounted) {
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/',
+            (_) => false,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    // watch — экран перестроится при:
-    //   • входе/выходе из аккаунта (auth);
-    //   • изменении анкеты в SurveyScreen (prefs).
     final auth = context.watch<AuthProvider>();
     final prefs = context.watch<PreferenceProvider>();
+
+    final loggedIn = auth.isAuthenticated;
 
     return Scaffold(
       backgroundColor: _cream,
 
-      // extendBodyBehindAppBar — градиентная шапка уходит под AppBar.
-      // AppBar прозрачный, контент читается на градиенте.
-      extendBodyBehindAppBar: true,
-
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        title: const Text('Мой профиль'),
+        backgroundColor: _forest,
+        foregroundColor: Colors.white,
         elevation: 0,
-        title: const Text('Профиль'),
       ),
 
       body: ListView(
-        padding: EdgeInsets.zero,
+        padding: const EdgeInsets.all(16),
+
         children: [
-          // Градиентная шапка
           Container(
-            padding: EdgeInsets.only(
-              // отступ сверху = статус-бар + AppBar + 12px
-              top: MediaQuery.of(context).padding.top +
-                  kToolbarHeight +
-                  12,
-              left: 20,
-              right: 20,
-              bottom: 28,
-            ),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
+            padding: const EdgeInsets.all(24),
+
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [_forest, _forest2],
+                colors: [_forest, _darkForest],
               ),
-              borderRadius:
-              BorderRadius.vertical(bottom: Radius.circular(28)),
+              borderRadius: BorderRadius.circular(28),
             ),
+
             child: Column(
               children: [
-                // Аватар: verified_user если авторизован, иначе person_outline
                 CircleAvatar(
-                  radius: 44,
-                  backgroundColor: Colors.white.withOpacity(0.15),
+                  radius: 43,
+
+                  backgroundColor:
+                  const Color(0xFF386B52),
+
                   child: Icon(
-                    auth.isAuthenticated
-                        ? Icons.verified_user
+                    loggedIn
+                        ? Icons.verified_user_outlined
                         : Icons.person_outline,
+
                     color: _gold,
-                    size: 48,
+                    size: 44,
                   ),
                 ),
-                const SizedBox(height: 12),
 
-                // Email или «Гость»
+                const SizedBox(height: 14),
+
                 Text(
-                  auth.email ?? 'Гость',
+                  loggedIn
+                      ? auth.email ?? 'Мой аккаунт'
+                      : 'Гость',
+
+                  textAlign: TextAlign.center,
+
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 20,
                   ),
-                ),
-                const SizedBox(height: 4),
-
-                // Подпись статуса
-                Text(
-                  auth.isAuthenticated
-                      ? 'Аккаунт активен'
-                      : 'Не авторизован',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.75),
-                    fontSize: 13,
-                  ),
-                ),
-
-                // Золотой бейдж «Профиль» — только для авторизованных
-                if (auth.isAuthenticated)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _gold,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        'Профиль',
-                        style: TextStyle(
-                          color: _forest,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-
-          // Секция «Предпочтения»
-          // Все данные — из PreferenceProvider (заполняется в SurveyScreen).
-          const _SectionTitle('Предпочтения'),
-          _infoCard([
-            _row(Icons.cake_outlined, 'Возраст', '${prefs.age} лет'),
-            _row(
-              Icons.no_food_outlined,
-              'Аллергии',
-              prefs.allergies.isEmpty
-                  ? 'нет'
-                  : prefs.allergies.join(', '),
-            ),
-            _row(Icons.eco_outlined, 'Диета', prefs.dietType),
-            _row(Icons.restaurant_outlined, 'Стиль',
-                prefs.diningStyle),
-            _row(
-              Icons.event_seat,
-              'Категория визита',
-              prefs.visitCategory.isEmpty
-                  ? 'не выбрана'
-                  : prefs.visitCategory,
-            ),
-          ]),
-
-          const SizedBox(height: 6),
-
-          // Секция «Действия»
-          const _SectionTitle('Действия'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                // Изменить предпочтения → /survey
-                _actionButton(
-                  context,
-                  icon: Icons.edit_note,
-                  label: 'Изменить предпочтения',
-                  onTap: () =>
-                      Navigator.pushNamed(context, '/survey'),
                 ),
 
                 const SizedBox(height: 10),
 
-                // Выйти / Войти — в зависимости от auth.isAuthenticated
-                if (auth.isAuthenticated)
-                  _actionButton(
-                    context,
-                    icon: Icons.logout,
-                    label: 'Выйти из аккаунта',
-                    color: Colors.red.shade600,
-                    onTap: () async {
-                      // Диалог подтверждения — стандартный UX для logout.
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Выйти из аккаунта?'),
-                          content: const Text(
-                              'Вы сможете войти снова в любой момент.'),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.pop(ctx, false),
-                              child: const Text('Отмена'),
-                            ),
-                            FilledButton(
-                              onPressed: () =>
-                                  Navigator.pop(ctx, true),
-                              child: const Text('Выйти'),
-                            ),
-                          ],
-                        ),
-                      );
-
-                      // Если подтвердил — чистим токен и на первый экран.
-                      if (confirmed == true) {
-                        await auth.logout();
-                        if (context.mounted) {
-                          Navigator.pushNamedAndRemoveUntil(
-                              context, '/', (_) => false);
-                        }
-                      }
-                    },
-                  )
-                else
-                  _actionButton(
-                    context,
-                    icon: Icons.login,
-                    label: 'Войти в аккаунт',
-                    onTap: () =>
-                        Navigator.pushNamed(context, '/login'),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
                   ),
-              ],
-            ),
-          ),
 
-          const SizedBox(height: 32),
-        ],
-      ),
-    );
-  }
+                  decoration: BoxDecoration(
+                    color: _gold,
+                    borderRadius:
+                    BorderRadius.circular(30),
+                  ),
 
+                  child: Text(
+                    loggedIn
+                        ? 'Постоянный гость'
+                        : 'Гостевой режим',
 
-  // Белая карточка с набором строк (без скролла — просто Column).
-  // Тень лёгкая (4% чёрного) — карточка «парит» над фоном.
+                    style: const TextStyle(
+                      color: _forest,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
 
-  Widget _infoCard(List<Widget> children) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(children: children),
-      ),
-    );
-  }
+                const SizedBox(height: 10),
 
-  // Строка «иконка / подпись / значение»
-  Widget _row(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-          horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Icon(icon, color: _forest, size: 20),
-          const SizedBox(width: 14),
-          // Expanded — чтобы label мог сжаться, если value длинный
-          Expanded(
-            child: Text(
-              label,
-              style:
-              const TextStyle(color: _muted, fontSize: 13),
-            ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(
-              color: _forest,
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Кнопка-действие (пастельная плашка)
-  // `color` — по умолчанию зелёный, для «Выйти» — красный.
-  // 8% прозрачности — мягкий фон, текст и иконка — полного цвета.
-  Widget _actionButton(
-      BuildContext context, {
-        required IconData icon,
-        required String label,
-        required VoidCallback onTap,
-        Color color = _forest,
-      }) {
-    return SizedBox(
-      width: double.infinity, // на всю ширину
-      child: Material(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-                horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                Icon(icon, color: color, size: 20),
-                const SizedBox(width: 12),
                 Text(
-                  label,
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                  loggedIn
+                      ? 'Ваше меню — ваши предпочтения'
+                      : 'Войдите, чтобы сохранять настройки',
+
+                  textAlign: TextAlign.center,
+
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
                   ),
                 ),
               ],
             ),
+          ),
+
+          const SizedBox(height: 16),
+
+          Row(
+            children: [
+              Expanded(
+                child: _statCard(
+                  icon: Icons.favorite_border,
+                  value: '${prefs.favoritesCount}',
+                  label: 'Избранное',
+
+                  onTap: loggedIn
+                      ? () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                      const FavoritesScreen(),
+                    ),
+                  )
+                      : () => Navigator.pushNamed(
+                    context,
+                    '/login',
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 10),
+
+              Expanded(
+                child: _statCard(
+                  icon: Icons.health_and_safety_outlined,
+                  value: '${prefs.allergies.length}',
+                  label: 'Аллергии',
+
+                  onTap: () => Navigator.pushNamed(
+                    context,
+                    '/survey',
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 22),
+
+          if (loggedIn) ...[
+            _sectionTitle('Личные данные'),
+
+            _panel([
+              _infoRow(
+                Icons.email_outlined,
+                'Электронная почта',
+                auth.email ?? 'Не указана',
+              ),
+
+              const Divider(height: 1),
+
+              _infoRow(
+                Icons.calendar_today_outlined,
+                'Дата рождения',
+                _formatDate(auth.birthDate),
+              ),
+
+              const Divider(height: 1),
+
+              _infoRow(
+                Icons.cake_outlined,
+                'Возраст',
+                prefs.hasKnownAge
+                    ? '${prefs.age} лет'
+                    : 'Не указан',
+              ),
+            ]),
+
+            const SizedBox(height: 22),
+          ],
+
+          _sectionTitle('Мои предпочтения'),
+
+          _panel([
+            if (!loggedIn) ...[
+              _infoRow(
+                Icons.cake_outlined,
+                'Возраст',
+                prefs.hasKnownAge
+                    ? '${prefs.age} лет'
+                    : 'Не указан',
+              ),
+
+              const Divider(height: 1),
+            ],
+
+            _infoRow(
+              Icons.no_food_outlined,
+              'Аллергии',
+              prefs.allergies.isEmpty
+                  ? 'Не указаны'
+                  : prefs.allergies.join(', '),
+            ),
+
+            const Divider(height: 1),
+
+            _infoRow(
+              Icons.eco_outlined,
+              'Режим питания',
+              prefs.dietType,
+            ),
+
+            const Divider(height: 1),
+
+            _infoRow(
+              Icons.restaurant_menu,
+              'Стиль питания',
+              prefs.diningStyle,
+            ),
+
+            const Divider(height: 1),
+
+            _infoRow(
+              Icons.event_seat_outlined,
+              'Цель визита',
+              prefs.visitCategory.isEmpty
+                  ? 'Не выбрана'
+                  : prefs.visitCategory,
+            ),
+          ]),
+
+          const SizedBox(height: 22),
+
+          _sectionTitle('Действия'),
+
+          _actionCard(
+            icon: Icons.tune,
+            title: 'Изменить предпочтения',
+            subtitle: 'Аллергии, питание и стиль',
+
+            onTap: () => Navigator.pushNamed(
+              context,
+              '/survey',
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          if (loggedIn) ...[
+            _actionCard(
+              icon: Icons.favorite_border,
+              title: 'Избранные блюда',
+
+              subtitle:
+              'Сохранено: ${prefs.favoritesCount}',
+
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                  const FavoritesScreen(),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red.shade700,
+                minimumSize:
+                const Size.fromHeight(50),
+
+                side: BorderSide(
+                  color: Colors.red.shade300,
+                ),
+              ),
+
+              onPressed: () => _logout(
+                context,
+                auth,
+              ),
+
+              icon: const Icon(Icons.logout),
+
+              label: const Text('Выйти из аккаунта'),
+            ),
+          ] else ...[
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: _forest,
+                minimumSize:
+                const Size.fromHeight(50),
+              ),
+
+              onPressed: () => Navigator.pushNamed(
+                context,
+                '/login',
+              ),
+
+              icon: const Icon(Icons.login),
+
+              label: const Text('Войти в аккаунт'),
+            ),
+
+            const SizedBox(height: 8),
+
+            TextButton(
+              onPressed: () => Navigator.pushNamed(
+                context,
+                '/register',
+              ),
+
+              child: const Text(
+                'Создать аккаунт',
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: 4,
+        bottom: 10,
+      ),
+
+      child: Text(
+        title,
+
+        style: const TextStyle(
+          color: _forest,
+          fontWeight: FontWeight.bold,
+          fontSize: 17,
+        ),
+      ),
+    );
+  }
+
+  Widget _panel(List<Widget> children) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+
+      child: Column(children: children),
+    );
+  }
+
+  Widget _infoRow(
+      IconData icon,
+      String label,
+      String value,
+      ) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            color: _forest,
+            size: 21,
+          ),
+
+          const SizedBox(width: 13),
+
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: _muted,
+                fontSize: 13,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 10),
+
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: _forest,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statCard({
+    required IconData icon,
+    required String value,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+
+          child: Column(
+            children: [
+              Icon(
+                icon,
+                color: _forest,
+                size: 25,
+              ),
+
+              const SizedBox(height: 7),
+
+              Text(
+                value,
+                style: const TextStyle(
+                  color: _forest,
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              Text(
+                label,
+                style: const TextStyle(
+                  color: _muted,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _actionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor:
+                const Color(0xFFE2ECE4),
+
+                child: Icon(
+                  icon,
+                  color: _forest,
+                ),
+              ),
+
+              const SizedBox(width: 13),
+
+              Expanded(
+                child: Column(
+                  crossAxisAlignment:
+                  CrossAxisAlignment.start,
+
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: _forest,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+
+                    const SizedBox(height: 4),
+
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        color: _muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const Icon(
+                Icons.chevron_right,
+                color: _forest,
+              ),
+            ],
           ),
         ),
       ),
@@ -330,26 +599,217 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
-// Заголовок секции: маленький, uppercase-стиль, серый.
-// Используется для «Предпочтения» / «Действия».
+class FavoritesScreen extends StatefulWidget {
+  const FavoritesScreen({super.key});
 
-class _SectionTitle extends StatelessWidget {
-  final String text;
+  @override
+  State<FavoritesScreen> createState() =>
+      _FavoritesScreenState();
+}
 
-  const _SectionTitle(this.text);
+class _FavoritesScreenState
+    extends State<FavoritesScreen> {
+  late Future<List<Dish>> _menu;
+
+  @override
+  void initState() {
+    super.initState();
+    _menu = _loadMenu();
+  }
+
+  Future<List<Dish>> _loadMenu() {
+    return ApiService.getAllDishes().timeout(
+      const Duration(seconds: 10),
+    );
+  }
+
+  void _refresh() {
+    setState(() {
+      _menu = _loadMenu();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.2, // разрядка — как «ПРЕДПОЧТЕНИЯ»
-          color: _muted,
+    final prefs = context.watch<PreferenceProvider>();
+
+    final entries = prefs.favorites.entries.toList();
+
+    return Scaffold(
+      backgroundColor: _cream,
+
+      appBar: AppBar(
+        title: const Text('Избранное'),
+
+        actions: [
+          IconButton(
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Обновить меню',
+          ),
+        ],
+      ),
+
+      body: entries.isEmpty
+          ? Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+
+            children: [
+              const Icon(
+                Icons.favorite_border,
+                color: _forest,
+                size: 76,
+              ),
+
+              const SizedBox(height: 20),
+
+              const Text(
+                'Пока ничего не добавлено',
+
+                textAlign: TextAlign.center,
+
+                style: TextStyle(
+                  color: _forest,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              const Text(
+                'Нажимайте на сердечки рядом '
+                    'с любимыми блюдами, '
+                    'чтобы сохранить их здесь.',
+
+                textAlign: TextAlign.center,
+
+                style: TextStyle(
+                  color: _muted,
+                  height: 1.5,
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
+              FilledButton.icon(
+                onPressed: () =>
+                    Navigator.pushNamed(
+                      context,
+                      '/menu',
+                    ),
+
+                icon: const Icon(
+                  Icons.restaurant_menu,
+                ),
+
+                label: const Text('Открыть меню'),
+              ),
+            ],
+          ),
         ),
+      )
+          : FutureBuilder<List<Dish>>(
+        future: _menu,
+
+        builder: (context, snapshot) {
+          final dishes = <int, Dish>{
+            for (final dish
+            in snapshot.data ?? <Dish>[])
+              dish.id: dish,
+          };
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+
+            children: [
+              Text(
+                'Ваши любимые блюда: '
+                    '${entries.length}',
+
+                style: const TextStyle(
+                  color: _forest,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              if (snapshot.connectionState ==
+                  ConnectionState.waiting)
+                const LinearProgressIndicator(),
+
+              if (snapshot.hasError)
+                const Padding(
+                  padding:
+                  EdgeInsets.only(bottom: 12),
+
+                  child: Text(
+                    'Сервер недоступен. '
+                        'Сохранённый список доступен, '
+                        'но цены и наличие не проверены.',
+
+                    style: TextStyle(
+                      color: Colors.orange,
+                    ),
+                  ),
+                ),
+
+              for (final entry in entries)
+                if (dishes[entry.key] != null &&
+                    dishes[entry.key]!.name ==
+                        entry.value &&
+                    !dishes[entry.key]!.alcohol &&
+                    prefs.isAllowed(
+                      dishes[entry.key]!,
+                    ))
+                  DishCard(
+                    dish: dishes[entry.key]!,
+                  )
+                else
+                  Card(
+                    color: Colors.white,
+
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.restaurant,
+                        color: _forest,
+                      ),
+
+                      title: Text(entry.value),
+
+                      subtitle: Text(
+                        snapshot.connectionState ==
+                            ConnectionState.waiting
+                            ? 'Проверяем наличие...'
+                            : 'Недоступно или не '
+                            'соответствует настройкам',
+                      ),
+
+                      trailing: IconButton(
+                        tooltip:
+                        'Удалить из избранного',
+
+                        icon: Icon(
+                          Icons.favorite,
+                          color: Colors.red.shade400,
+                        ),
+
+                        onPressed: () =>
+                            prefs.removeFavorite(
+                              entry.key,
+                            ),
+                      ),
+                    ),
+                  ),
+            ],
+          );
+        },
       ),
     );
   }

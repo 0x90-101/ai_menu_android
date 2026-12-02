@@ -310,11 +310,6 @@ class VisitCategoryScreen extends StatelessWidget {
     '',
     ),
     ('Встреча друзей', Icons.groups, ''),
-    (
-    'Прогулочный перерыв',
-    Icons.directions_walk,
-    '',
-    ),
     ('Другое', Icons.grid_view, ''),
   ];
 

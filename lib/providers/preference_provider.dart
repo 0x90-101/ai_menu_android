@@ -1,192 +1,291 @@
-// Провайдер предпочтений пользователя.
-//
-// Отвечает за:
-//   • хранение анкеты: возраст, аллергии, диета, стиль, категория визита;
-//   • сохранение в SharedPreferences (переживает перезапуск);
-//   • фильтрацию блюд через isAllowed() — единая точка правды
-//     для меню, бара, рекомендаций и карточек DishCard.
-//
-// Почему это ключевой провайдер для персонализации:
-//   • MenuScreen / BarScreen / RecommendationsScreen — фильтруют через isAllowed;
-//   • DishCard — блокирует кнопку «+» для неподходящих блюд;
-//   • BarScreen — скрывает алкоголь, если возраст < 18;
-//   • SurveyScreen — редактирует значения через setAge/setDiet/toggleAllergy и т.д.;
-//   • HomeScreen / ProfileScreen — показывают текущие значения.
-//
-// В отличие от AuthProvider, эти настройки — **локальные** (клиентские).
-// Они не отправляются на сервер по умолчанию.
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/dish.dart';
+import 'auth_provider.dart';
 
 class PreferenceProvider extends ChangeNotifier {
-  // Приватное состояние (значения по умолчанию)
+  final SharedPreferences _storage;
+  final AuthProvider _auth;
 
-  /// Возраст пользователя. По умолчанию 18 — безопасное значение:
-  /// гость без анкеты не увидит алкоголь, но не получит и «0 лет».
-  int _age = 18;
+  String? _accountKey;
 
-  /// Множество аллергий ('Рыба', 'Молоко', 'Орехи', 'Глютен').
-  /// Set — потому что уникальность важна, и операции contains/add/remove O(1).
+  int _guestAge = 0;
+
   final Set<String> _allergies = {};
+  final Map<int, String> _favorites = {};
 
-  /// Режим питания: 'Обычное', 'ПП', 'Вегетарианство', 'Сыроедение', 'Другое'.
   String _dietType = 'Обычное';
-
-  /// Стиль приёма пищи: 'Быстрое питание', 'Романтический ужин',
-  /// 'Дружеская вечеринка', 'Другое'.
   String _diningStyle = 'Быстрое питание';
-
-  /// Категория визита: 'Завтрак', 'Обед', 'Ужин', … Пустая строка = не выбрана.
   String _visitCategory = '';
 
-  // Публичные геттеры (только для чтения)
+  PreferenceProvider(
+      this._storage,
+      this._auth,
+      ) {
+    _accountKey = _auth.accountKey;
+    _load();
+    _auth.addListener(_onAuthChanged);
+  }
 
-  int get age => _age;
+  bool get isGuest => !_auth.isAuthenticated;
 
-  /// Возвращает **неизменяемую** обёртку над Set — защита от мутации
-  /// снаружи. Если нужен List — используйте `allergies.toList()`.
-  Set<String> get allergies => Set.unmodifiable(_allergies);
+  int get age {
+    if (_auth.isAuthenticated) {
+      return _auth.age ?? 0;
+    }
+    return _guestAge;
+  }
+
+  bool get hasKnownAge =>
+      _auth.isAuthenticated
+          ? _auth.age != null
+          : _guestAge > 0;
+
+  Set<String> get allergies =>
+      Set.unmodifiable(_allergies);
 
   String get dietType => _dietType;
+
   String get diningStyle => _diningStyle;
+
   String get visitCategory => _visitCategory;
 
-  /// Может ли пользователь заказывать алкоголь (18+).
-  /// Используется в BarScreen и внутри isAllowed().
-  bool get canOrderAlcohol => _age >= 18;
+  bool get canOrderAlcohol =>
+      hasKnownAge && age >= 18;
 
-  // Инициализация: загрузка сохранённых значений
+  bool get canSaveFavorites =>
+      _auth.isAuthenticated && _accountKey != null;
 
-  /// При создании провайдера сразу подгружаем сохранённые настройки.
-  /// Пользователь возвращается → видит свою анкету, не заполняет заново.
-  PreferenceProvider() {
-    _load();
+  Map<int, String> get favorites =>
+      Map.unmodifiable(_favorites);
+
+  int get favoritesCount => _favorites.length;
+
+  String? get _storageKey {
+    final key = _accountKey;
+
+    if (key == null) return null;
+
+    return 'preferences_v2_${Uri.encodeComponent(key)}';
   }
 
-  /// Читает все ключи из SharedPreferences и обновляет поля.
-  /// Вызывается один раз в конструкторе.
-  Future<void> _load() async {
-    final p = await SharedPreferences.getInstance();
+  void _reset() {
+    _guestAge = 0;
+    _allergies.clear();
+    _favorites.clear();
 
-    // Для каждого ключа — дефолт на случай первого запуска.
-    _age = p.getInt('pref_age') ?? 18;
-    _allergies
-      ..clear()
-      ..addAll(p.getStringList('pref_allergies') ?? const []);
-    _dietType = p.getString('pref_diet') ?? 'Обычное';
-    _diningStyle = p.getString('pref_style') ?? 'Быстрое питание';
-    _visitCategory = p.getString('pref_category') ?? '';
-
-    notifyListeners(); // UI обновится, когда загрузка завершится
+    _dietType = 'Обычное';
+    _diningStyle = 'Быстрое питание';
+    _visitCategory = '';
   }
 
-  // Сохранение в SharedPreferences
+  void _onAuthChanged() {
+    final nextAccount = _auth.accountKey;
 
-  /// Пишет все текущие значения в SharedPreferences.
-  ///
-  /// Вызывается из каждого сеттера — то есть при каждом изменении
-  /// анкеты (слайдер, чип, dropdown) настройки сразу сохраняются.
-  /// При перезапуске приложения анкета восстанавливается.
+    if (_accountKey != nextAccount) {
+      _accountKey = nextAccount;
+      _reset();
+      _load();
+    }
+
+    notifyListeners();
+  }
+
+  void _load() {
+    final key = _storageKey;
+
+    if (key == null) return;
+
+    final raw = _storage.getString(key);
+
+    if (raw == null) return;
+
+    try {
+      final data =
+      jsonDecode(raw) as Map<String, dynamic>;
+
+      final savedAllergies = data['allergies'];
+
+      if (savedAllergies is List) {
+        _allergies
+          ..clear()
+          ..addAll(savedAllergies.whereType<String>());
+      }
+
+      const diets = [
+        'Обычное',
+        'ПП',
+        'Вегетарианство',
+        'Сыроедение',
+        'Другое',
+      ];
+
+      const styles = [
+        'Быстрое питание',
+        'Романтический ужин',
+        'Дружеская вечеринка',
+        'Другое',
+      ];
+
+      final diet = data['diet'];
+
+      if (diet is String && diets.contains(diet)) {
+        _dietType = diet;
+      }
+
+      final style = data['style'];
+
+      if (style is String && styles.contains(style)) {
+        _diningStyle = style;
+      }
+
+      final category = data['category'];
+
+      if (category is String &&
+          category != 'Прогулочный перерыв') {
+        _visitCategory = category;
+      }
+
+      final savedFavorites = data['favorites'];
+
+      if (savedFavorites is Map) {
+        _favorites.clear();
+
+        for (final entry in savedFavorites.entries) {
+          final id = int.tryParse(entry.key.toString());
+          final name = entry.value;
+
+          if (id != null && id > 0 && name is String) {
+            _favorites[id] = name;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Preference load error: $e');
+    }
+  }
+
   Future<void> _persist() async {
-    final p = await SharedPreferences.getInstance();
-    await p.setInt('pref_age', _age);
-    await p.setStringList('pref_allergies', _allergies.toList());
-    await p.setString('pref_diet', _dietType);
-    await p.setString('pref_style', _diningStyle);
-    await p.setString('pref_category', _visitCategory);
+    final key = _storageKey;
+
+    if (key == null) return;
+
+    final data = jsonEncode({
+      'allergies': _allergies.toList(),
+      'diet': _dietType,
+      'style': _diningStyle,
+      'category': _visitCategory,
+      'favorites': _favorites.map(
+            (id, name) => MapEntry(id.toString(), name),
+      ),
+    });
+
+    try {
+      await _storage.setString(key, data);
+    } catch (e) {
+      debugPrint('Preference save error: $e');
+    }
   }
 
-  // Сеттеры: изменяют поле + сохраняют + уведомляют
-  //
-  // Шаблон везде одинаковый:
-  //   1) присвоить новое значение;
-  //   2) сохранить в SharedPreferences (async, не ждём — не критично);
-  //   3) notifyListeners() → все подписанные виджеты обновятся.
-  //
-  // SharedPreferences.setX не блокирует UI: запись идёт в фоне,
-  // поэтому не делаем _persist() await перед notifyListeners().
-  // Если приложение упадёт сразу после setAge — потеряется только
-  // последнее изменение, но не UI.
-
-  void setAge(int v) {
-    _age = v;
+  void _changed() {
     _persist();
     notifyListeners();
   }
 
-  void setDiet(String v) {
-    _dietType = v;
-    _persist();
+  void setAge(int value) {
+    if (_auth.isAuthenticated) return;
+
+    _guestAge = value.clamp(0, 120).toInt();
+
     notifyListeners();
   }
 
-  void setDiningStyle(String v) {
-    _diningStyle = v;
-    _persist();
-    notifyListeners();
+  void setDiet(String value) {
+    _dietType = value;
+    _changed();
   }
 
-  void setVisitCategory(String v) {
-    _visitCategory = v;
-    _persist();
-    notifyListeners();
+  void setDiningStyle(String value) {
+    _diningStyle = value;
+    _changed();
   }
 
-  /// Переключить аллергию: если уже есть — убрать, если нет — добавить.
-  /// Тернарный оператор для компактности. По сути:
-  ///   if (_allergies.contains(a)) _allergies.remove(a);
-  ///   else _allergies.add(a);
-  void toggleAllergy(String a) {
-    _allergies.contains(a) ? _allergies.remove(a) : _allergies.add(a);
-    _persist();
-    notifyListeners();
+  void setVisitCategory(String value) {
+    _visitCategory = value;
+    _changed();
   }
 
-  // Главный фильтр: можно ли показывать блюдо пользователю
+  void toggleAllergy(String value) {
+    if (_allergies.contains(value)) {
+      _allergies.remove(value);
+    } else {
+      _allergies.add(value);
+    }
 
-  /// Проверка, подходит ли блюдо с учётом предпочтений.
-  ///
-  /// Возвращает false, если блюдо нужно СКРЫТЬ. Логика по порядку:
-  ///
-  /// 1. Аллергии:
-  ///    • есть тег 'Рыба' и аллергия на рыбу → false;
-  ///    • есть тег 'Молоко' и аллергия на молоко → false;
-  ///    • есть тег 'Орехи' и аллергия на орехи → false;
-  ///    • есть тег 'Глютен' и аллергия на глютен → false.
-  ///
-  /// 2. Алкоголь:
-  ///    • если блюдо алкогольное и возраст < ageLimit (обычно 18) → false.
-  ///
-  /// 3. Вегетарианство:
-  ///    • если диета 'Вегетарианство', блюдо НЕ помечено тегом
-  ///      'Вегетарианство' и в названии нет 'салат' / 'поке' / 'омлет'
-  ///      → false. Это эвристика, чтобы «Салат Цезарь» не скрывался
-  ///      в вегетарианском режиме (хотя в нём есть курица — упрощение).
-  ///
-  /// Используется в:
-  ///   • MenuScreen / BarScreen / RecommendationsScreen — фильтрация списка;
-  ///   • DishCard — блокировка кнопки «+».
+    _changed();
+  }
+
+  bool isFavorite(Dish dish) {
+    return _favorites[dish.id] == dish.name;
+  }
+
+  void toggleFavorite(Dish dish) {
+    if (!canSaveFavorites ||
+        dish.id <= 0 ||
+        dish.alcohol) {
+      return;
+    }
+
+    if (isFavorite(dish)) {
+      _favorites.remove(dish.id);
+    } else {
+      _favorites[dish.id] = dish.name;
+    }
+
+    _changed();
+  }
+
+  void removeFavorite(int dishId) {
+    if (!canSaveFavorites) return;
+
+    _favorites.remove(dishId);
+    _changed();
+  }
+
   bool isAllowed(Dish dish) {
-    // 1. Аллергии
-    if (dish.tags.contains('Рыба') && _allergies.contains('Рыба')) return false;
-    if (dish.tags.contains('Молоко') && _allergies.contains('Молоко')) return false;
-    if (dish.tags.contains('Орехи') && _allergies.contains('Орехи')) return false;
-    if (dish.tags.contains('Глютен') && _allergies.contains('Глютен')) return false;
+    final tags = dish.tags
+        .map((tag) => tag.trim().toLowerCase())
+        .toSet();
 
-    // 2. Алкоголь (18+)
-    if (dish.alcohol && _age < (dish.ageLimit ?? 18)) return false;
+    for (final allergy in _allergies) {
+      if (tags.contains(
+        allergy.trim().toLowerCase(),
+      )) {
+        return false;
+      }
+    }
 
-    // 3. Вегетарианство (эвристика по названию)
+    if (dish.alcohol) {
+      if (!canOrderAlcohol ||
+          age < (dish.ageLimit ?? 18)) {
+        return false;
+      }
+    }
+
     if (_dietType == 'Вегетарианство' &&
-        !dish.tags.contains('Вегетарианство') &&
-        !dish.name.toLowerCase().contains('салат') &&
-        !dish.name.toLowerCase().contains('поке') &&
-        !dish.name.toLowerCase().contains('омлет')) {
+        !tags.contains('вегетарианство')) {
       return false;
     }
 
     return true;
+  }
+
+  @override
+  void dispose() {
+    _auth.removeListener(_onAuthChanged);
+    super.dispose();
   }
 }
