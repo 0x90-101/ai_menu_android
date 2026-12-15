@@ -27,13 +27,13 @@ class DishCard extends StatelessWidget {
       final login = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          icon: const Icon(
+          icon: Icon(
             Icons.favorite_border,
-            color: _forest,
+            color: Theme.of(context).colorScheme.primary,
             size: 36,
           ),
-          title: const Text('Сохраните любимые блюда'),
-          content: const Text(
+          title: Text('Сохраните любимые блюда'),
+          content: Text(
             'Войдите в аккаунт, чтобы сохранять '
                 'избранные блюда и возвращаться к ним '
                 'при следующем посещении ресторана.',
@@ -41,11 +41,11 @@ class DishCard extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Позже'),
+              child: Text('Позже'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Войти'),
+              child: Text('Войти'),
             ),
           ],
         ),
@@ -104,8 +104,7 @@ class DishCard extends StatelessWidget {
             allowed &&
             (stock == null || qty < stock!);
 
-    return Card(
-      color: Colors.white,
+    return Card(color: Theme.of(context).colorScheme.surface,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
@@ -143,8 +142,8 @@ class DishCard extends StatelessWidget {
                     children: [
                       Text(
                         dish.name,
-                        style: const TextStyle(
-                          color: _forest,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
                         ),
@@ -154,8 +153,8 @@ class DishCard extends StatelessWidget {
 
                       Text(
                         dish.description,
-                        style: const TextStyle(
-                          color: Color(0xFF817C82),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                           height: 1.4,
                         ),
@@ -197,7 +196,7 @@ class DishCard extends StatelessWidget {
             const SizedBox(height: 12),
 
             if (!available)
-              const Text(
+              Text(
                 'Нет в наличии',
                 style: TextStyle(
                   color: Colors.red,
@@ -205,7 +204,7 @@ class DishCard extends StatelessWidget {
                 ),
               )
             else if (!allowed)
-              const Text(
+              Text(
                 'Не соответствует вашим ограничениям',
                 style: TextStyle(
                   color: Colors.orange,
@@ -215,7 +214,7 @@ class DishCard extends StatelessWidget {
             else if (stock != null)
                 Text(
                   'В наличии: $stock',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.green,
                     fontSize: 12,
                   ),
@@ -228,8 +227,8 @@ class DishCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '${dish.price.toStringAsFixed(0)} ₽',
-                    style: const TextStyle(
-                      color: _forest,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.w800,
                       fontSize: 18,
                     ),
@@ -243,16 +242,16 @@ class DishCard extends StatelessWidget {
                           dish.id,
                           qty - 1,
                         ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.remove_circle_outline,
-                      color: _forest,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
 
                   Text(
                     '$qty',
-                    style: const TextStyle(
-                      color: _forest,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -262,7 +261,7 @@ class DishCard extends StatelessWidget {
                         ? () => cart.addToCart(dish)
                         : null,
 
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.add_circle_outline,
                     ),
                   ),
@@ -277,12 +276,12 @@ class DishCard extends StatelessWidget {
                         ? () => cart.addToCart(dish)
                         : null,
 
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.add_shopping_cart,
                       size: 18,
                     ),
 
-                    label: const Text('Добавить'),
+                    label: Text('Добавить'),
                   ),
               ],
             ),

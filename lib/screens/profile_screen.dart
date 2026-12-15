@@ -37,9 +37,9 @@ class ProfileScreen extends StatelessWidget {
       context: context,
 
       builder: (ctx) => AlertDialog(
-        title: const Text('Выйти из аккаунта?'),
+        title: Text('Выйти из аккаунта?'),
 
-        content: const Text(
+        content: Text(
           'Ваши предпочтения и избранные блюда '
               'сохранятся на этом устройстве.',
         ),
@@ -47,12 +47,12 @@ class ProfileScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
+            child: Text('Отмена'),
           ),
 
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Выйти'),
+            child: Text('Выйти'),
           ),
         ],
       ),
@@ -79,10 +79,10 @@ class ProfileScreen extends StatelessWidget {
     final loggedIn = auth.isAuthenticated;
 
     return Scaffold(
-      backgroundColor: _cream,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
 
       appBar: AppBar(
-        title: const Text('Мой профиль'),
+        title: Text('Мой профиль'),
         backgroundColor: _forest,
         foregroundColor: Colors.white,
         elevation: 0,
@@ -131,7 +131,7 @@ class ProfileScreen extends StatelessWidget {
 
                   textAlign: TextAlign.center,
 
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     fontSize: 20,
@@ -157,8 +157,8 @@ class ProfileScreen extends StatelessWidget {
                         ? 'Постоянный гость'
                         : 'Гостевой режим',
 
-                    style: const TextStyle(
-                      color: _forest,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
                     ),
@@ -174,7 +174,7 @@ class ProfileScreen extends StatelessWidget {
 
                   textAlign: TextAlign.center,
 
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white70,
                     fontSize: 13,
                   ),
@@ -188,7 +188,7 @@ class ProfileScreen extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _statCard(
+                child: _statCard(context, 
                   icon: Icons.favorite_border,
                   value: '${prefs.favoritesCount}',
                   label: 'Избранное',
@@ -211,7 +211,7 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(width: 10),
 
               Expanded(
-                child: _statCard(
+                child: _statCard(context, 
                   icon: Icons.health_and_safety_outlined,
                   value: '${prefs.allergies.length}',
                   label: 'Аллергии',
@@ -228,10 +228,10 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 22),
 
           if (loggedIn) ...[
-            _sectionTitle('Личные данные'),
+            _sectionTitle(context, 'Личные данные'),
 
-            _panel([
-              _infoRow(
+            _panel(context, [
+              _infoRow(context, 
                 Icons.email_outlined,
                 'Электронная почта',
                 auth.email ?? 'Не указана',
@@ -239,7 +239,7 @@ class ProfileScreen extends StatelessWidget {
 
               const Divider(height: 1),
 
-              _infoRow(
+              _infoRow(context, 
                 Icons.calendar_today_outlined,
                 'Дата рождения',
                 _formatDate(auth.birthDate),
@@ -247,7 +247,7 @@ class ProfileScreen extends StatelessWidget {
 
               const Divider(height: 1),
 
-              _infoRow(
+              _infoRow(context, 
                 Icons.cake_outlined,
                 'Возраст',
                 prefs.hasKnownAge
@@ -259,11 +259,11 @@ class ProfileScreen extends StatelessWidget {
             const SizedBox(height: 22),
           ],
 
-          _sectionTitle('Мои предпочтения'),
+          _sectionTitle(context, 'Мои предпочтения'),
 
-          _panel([
+          _panel(context, [
             if (!loggedIn) ...[
-              _infoRow(
+              _infoRow(context, 
                 Icons.cake_outlined,
                 'Возраст',
                 prefs.hasKnownAge
@@ -274,7 +274,7 @@ class ProfileScreen extends StatelessWidget {
               const Divider(height: 1),
             ],
 
-            _infoRow(
+            _infoRow(context, 
               Icons.no_food_outlined,
               'Аллергии',
               prefs.allergies.isEmpty
@@ -284,7 +284,7 @@ class ProfileScreen extends StatelessWidget {
 
             const Divider(height: 1),
 
-            _infoRow(
+            _infoRow(context, 
               Icons.eco_outlined,
               'Режим питания',
               prefs.dietType,
@@ -292,7 +292,7 @@ class ProfileScreen extends StatelessWidget {
 
             const Divider(height: 1),
 
-            _infoRow(
+            _infoRow(context, 
               Icons.restaurant_menu,
               'Стиль питания',
               prefs.diningStyle,
@@ -300,7 +300,7 @@ class ProfileScreen extends StatelessWidget {
 
             const Divider(height: 1),
 
-            _infoRow(
+            _infoRow(context, 
               Icons.event_seat_outlined,
               'Цель визита',
               prefs.visitCategory.isEmpty
@@ -311,9 +311,9 @@ class ProfileScreen extends StatelessWidget {
 
           const SizedBox(height: 22),
 
-          _sectionTitle('Действия'),
+          _sectionTitle(context, 'Действия'),
 
-          _actionCard(
+          _actionCard(context, 
             icon: Icons.tune,
             title: 'Изменить предпочтения',
             subtitle: 'Аллергии, питание и стиль',
@@ -327,7 +327,7 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 10),
 
           if (loggedIn) ...[
-            _actionCard(
+            _actionCard(context, 
               icon: Icons.favorite_border,
               title: 'Избранные блюда',
 
@@ -361,9 +361,9 @@ class ProfileScreen extends StatelessWidget {
                 auth,
               ),
 
-              icon: const Icon(Icons.logout),
+              icon: Icon(Icons.logout),
 
-              label: const Text('Выйти из аккаунта'),
+              label: Text('Выйти из аккаунта'),
             ),
           ] else ...[
             FilledButton.icon(
@@ -378,9 +378,9 @@ class ProfileScreen extends StatelessWidget {
                 '/login',
               ),
 
-              icon: const Icon(Icons.login),
+              icon: Icon(Icons.login),
 
-              label: const Text('Войти в аккаунт'),
+              label: Text('Войти в аккаунт'),
             ),
 
             const SizedBox(height: 8),
@@ -391,7 +391,7 @@ class ProfileScreen extends StatelessWidget {
                 '/register',
               ),
 
-              child: const Text(
+              child: Text(
                 'Создать аккаунт',
               ),
             ),
@@ -403,7 +403,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _sectionTitle(String title) {
+  Widget _sectionTitle(BuildContext context, String title) {
     return Padding(
       padding: const EdgeInsets.only(
         left: 4,
@@ -413,8 +413,8 @@ class ProfileScreen extends StatelessWidget {
       child: Text(
         title,
 
-        style: const TextStyle(
-          color: _forest,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.primary,
           fontWeight: FontWeight.bold,
           fontSize: 17,
         ),
@@ -422,10 +422,9 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _panel(List<Widget> children) {
+  Widget _panel(BuildContext context, List<Widget> children) {
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
       ),
 
@@ -433,7 +432,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _infoRow(
+  Widget _infoRow(BuildContext context, 
       IconData icon,
       String label,
       String value,
@@ -445,7 +444,7 @@ class ProfileScreen extends StatelessWidget {
         children: [
           Icon(
             icon,
-            color: _forest,
+            color: Theme.of(context).colorScheme.primary,
             size: 21,
           ),
 
@@ -454,8 +453,8 @@ class ProfileScreen extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
-                color: _muted,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 13,
               ),
             ),
@@ -467,8 +466,8 @@ class ProfileScreen extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: _forest,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.primary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -478,14 +477,13 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _statCard({
+  Widget _statCard(BuildContext context, {
     required IconData icon,
     required String value,
     required String label,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: Colors.white,
+    return Material(color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(20),
 
       child: InkWell(
@@ -499,7 +497,7 @@ class ProfileScreen extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: _forest,
+                color: Theme.of(context).colorScheme.primary,
                 size: 25,
               ),
 
@@ -507,8 +505,8 @@ class ProfileScreen extends StatelessWidget {
 
               Text(
                 value,
-                style: const TextStyle(
-                  color: _forest,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
                   fontSize: 26,
                   fontWeight: FontWeight.bold,
                 ),
@@ -516,8 +514,8 @@ class ProfileScreen extends StatelessWidget {
 
               Text(
                 label,
-                style: const TextStyle(
-                  color: _muted,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 12,
                 ),
               ),
@@ -528,14 +526,13 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _actionCard({
+  Widget _actionCard(BuildContext context, {
     required IconData icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: Colors.white,
+    return Material(color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(18),
 
       child: InkWell(
@@ -553,7 +550,7 @@ class ProfileScreen extends StatelessWidget {
 
                 child: Icon(
                   icon,
-                  color: _forest,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
 
@@ -567,8 +564,8 @@ class ProfileScreen extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
-                        color: _forest,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.bold,
                         fontSize: 15,
                       ),
@@ -578,8 +575,8 @@ class ProfileScreen extends StatelessWidget {
 
                     Text(
                       subtitle,
-                      style: const TextStyle(
-                        color: _muted,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -587,9 +584,9 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
 
-              const Icon(
+              Icon(
                 Icons.chevron_right,
-                color: _forest,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ],
           ),
@@ -636,15 +633,15 @@ class _FavoritesScreenState
     final entries = prefs.favorites.entries.toList();
 
     return Scaffold(
-      backgroundColor: _cream,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
 
       appBar: AppBar(
-        title: const Text('Избранное'),
+        title: Text('Избранное'),
 
         actions: [
           IconButton(
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
+            icon: Icon(Icons.refresh),
             tooltip: 'Обновить меню',
           ),
         ],
@@ -659,21 +656,21 @@ class _FavoritesScreenState
             mainAxisSize: MainAxisSize.min,
 
             children: [
-              const Icon(
+              Icon(
                 Icons.favorite_border,
-                color: _forest,
+                color: Theme.of(context).colorScheme.primary,
                 size: 76,
               ),
 
               const SizedBox(height: 20),
 
-              const Text(
+              Text(
                 'Пока ничего не добавлено',
 
                 textAlign: TextAlign.center,
 
                 style: TextStyle(
-                  color: _forest,
+                  color: Theme.of(context).colorScheme.primary,
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
@@ -681,7 +678,7 @@ class _FavoritesScreenState
 
               const SizedBox(height: 10),
 
-              const Text(
+              Text(
                 'Нажимайте на сердечки рядом '
                     'с любимыми блюдами, '
                     'чтобы сохранить их здесь.',
@@ -689,7 +686,7 @@ class _FavoritesScreenState
                 textAlign: TextAlign.center,
 
                 style: TextStyle(
-                  color: _muted,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   height: 1.5,
                 ),
               ),
@@ -703,11 +700,11 @@ class _FavoritesScreenState
                       '/menu',
                     ),
 
-                icon: const Icon(
+                icon: Icon(
                   Icons.restaurant_menu,
                 ),
 
-                label: const Text('Открыть меню'),
+                label: Text('Открыть меню'),
               ),
             ],
           ),
@@ -731,8 +728,8 @@ class _FavoritesScreenState
                 'Ваши любимые блюда: '
                     '${entries.length}',
 
-                style: const TextStyle(
-                  color: _forest,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.bold,
                   fontSize: 18,
                 ),
@@ -745,7 +742,7 @@ class _FavoritesScreenState
                 const LinearProgressIndicator(),
 
               if (snapshot.hasError)
-                const Padding(
+                Padding(
                   padding:
                   EdgeInsets.only(bottom: 12),
 
@@ -772,13 +769,12 @@ class _FavoritesScreenState
                     dish: dishes[entry.key]!,
                   )
                 else
-                  Card(
-                    color: Colors.white,
+                  Card(color: Theme.of(context).colorScheme.surface,
 
                     child: ListTile(
-                      leading: const Icon(
+                      leading: Icon(
                         Icons.restaurant,
-                        color: _forest,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
 
                       title: Text(entry.value),

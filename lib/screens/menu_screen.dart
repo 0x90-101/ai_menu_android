@@ -37,6 +37,8 @@ class _MenuScreenState extends State<MenuScreen> {
   /// Текущий выбранный фильтр по категории.
   /// 'Все' — показывать всё; иначе — только блюда с этой categoryName.
   String _filter = 'Все';
+  String _query = '';
+  bool _byPrice = false;
 
   @override
   void initState() {
@@ -141,7 +143,7 @@ class _MenuScreenState extends State<MenuScreen> {
           // Это та же логика, что в BarScreen и RecommendationsScreen —
           // единая точка правды.
           final available =
-          data.dishes.where(prefs.isAllowed).toList();
+          data.dishes.where((d) => d.isAvailable && prefs.isAllowed(d)).toList();
 
           // Категории для чипов
           // Set гарантирует уникальность, потом toList() — для ListView.
@@ -152,14 +154,36 @@ class _MenuScreenState extends State<MenuScreen> {
           }.toList();
 
           // Фильтр по выбранной категории
-          final filtered = _filter == 'Все'
-              ? available
-              : available
-              .where((d) => d.categoryName == _filter)
-              .toList();
+          final filtered = available.where((d) =>
+              (_filter == 'Все' || (d.categoryName ?? 'Прочее') == _filter) &&
+              '${d.name} ${d.description}'.toLowerCase().contains(_query)).toList();
+          if (_byPrice) filtered.sort((a,b) => a.price.compareTo(b.price));
 
           return Column(
             children: [
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: const Color(0xFF123E33),
+                  borderRadius: BorderRadius.circular(22)),
+                child: Row(children: [
+                  Expanded(child: TextField(
+                    onChanged: (q) => setState(() => _query = q.trim().toLowerCase()),
+                    decoration: InputDecoration(
+                      hintText: 'Блюдо или ингредиент',
+                      prefixIcon: Icon(Icons.search),
+                      filled: true, fillColor: Theme.of(context).colorScheme.surface,
+                      isDense: true,
+                    ),
+                  )),
+                  IconButton(
+                    tooltip: _byPrice ? 'Исходный порядок' : 'Сначала дешевле',
+                    color: _byPrice ? const Color(0xFFFFD35A) : Colors.white,
+                    icon: const Icon(Icons.sort),
+                    onPressed: () => setState(() => _byPrice = !_byPrice),
+                  ),
+                ]),
+              ),
               // Бейдж режима + счётчик блюд
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -181,7 +205,7 @@ class _MenuScreenState extends State<MenuScreen> {
                     ),
                     const Spacer(),
                     Text(
-                      '${filtered.length} блюд',
+                      'Найдено: ${filtered.length}',
                       style: const TextStyle(
                           fontSize: 12, color: Color(0xFF817C82)),
                     ),

@@ -16,7 +16,7 @@ class RoleScreen extends StatelessWidget {
     final auth = context.watch<AuthProvider>();
 
     return Scaffold(
-      backgroundColor: _cream,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -31,6 +31,11 @@ class RoleScreen extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    Align(alignment: Alignment.centerRight, child: IconButton(
+                      tooltip: 'Сменить тему',
+                      icon: Icon(Theme.of(context).brightness == Brightness.dark ? Icons.light_mode : Icons.dark_mode),
+                      onPressed: context.read<PreferenceProvider>().toggleTheme,
+                    )),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(
@@ -52,7 +57,7 @@ class RoleScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: const Column(
+                      child: Column(
                         children: [
                           CircleAvatar(
                             radius: 48,
@@ -94,8 +99,8 @@ class RoleScreen extends StatelessWidget {
                           ? 'С возвращением!'
                           : 'Добро пожаловать!',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: _forest,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
                       ),
@@ -108,7 +113,7 @@ class RoleScreen extends StatelessWidget {
                           ? 'Рады видеть вас снова'
                           : 'Откройте для себя меню нашего ресторана',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Color(0xFF77766E),
                         fontSize: 15,
                         height: 1.5,
@@ -154,11 +159,11 @@ class RoleScreen extends StatelessWidget {
                           context,
                           '/register',
                         ),
-                        child: const Text(
+                        child: Text(
                           'Нет аккаунта? Зарегистрироваться',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: _forest,
+                            color: Theme.of(context).colorScheme.primary,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -175,11 +180,11 @@ class RoleScreen extends StatelessWidget {
                           const VisitCategoryScreen(),
                         ),
                       ),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.auto_awesome,
                         size: 18,
                       ),
-                      label: const Text(
+                      label: Text(
                         'Подобрать меню по предпочтениям',
                         textAlign: TextAlign.center,
                       ),
@@ -191,7 +196,7 @@ class RoleScreen extends StatelessWidget {
 
                     const SizedBox(height: 24),
 
-                    const Text(
+                    Text(
                       'Приятного аппетита!',
                       style: TextStyle(
                         fontSize: 13,
@@ -221,7 +226,7 @@ class RoleScreen extends StatelessWidget {
       color: primary ? _forest : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(
+        side: BorderSide(
           color: _forest,
           width: 1.2,
         ),
@@ -318,9 +323,9 @@ class VisitCategoryScreen extends StatelessWidget {
     final prefs = context.watch<PreferenceProvider>();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFBF7EC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Цель визита'),
+        title: Text('Цель визита'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(18),
@@ -331,7 +336,7 @@ class VisitCategoryScreen extends StatelessWidget {
               color: _forest,
               borderRadius: BorderRadius.circular(24),
             ),
-            child: const Column(
+            child: Column(
               children: [
                 Icon(
                   Icons.restaurant,
@@ -366,8 +371,8 @@ class VisitCategoryScreen extends StatelessWidget {
           for (final category in _categories)
             Card(
               color: prefs.visitCategory == category.$1
-                  ? const Color(0xFFE2ECE4)
-                  : Colors.white,
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : Theme.of(context).colorScheme.surface,
               child: ListTile(
                 contentPadding:
                 const EdgeInsets.symmetric(
@@ -384,7 +389,7 @@ class VisitCategoryScreen extends StatelessWidget {
                 ),
                 title: Text(
                   category.$1,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -395,7 +400,7 @@ class VisitCategoryScreen extends StatelessWidget {
                   prefs.visitCategory == category.$1
                       ? Icons.check_circle
                       : Icons.chevron_right,
-                  color: _forest,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 onTap: () {
                   prefs.setVisitCategory(category.$1);
@@ -411,7 +416,7 @@ class VisitCategoryScreen extends StatelessWidget {
               context,
               '/home',
             ),
-            child: const Text(
+            child: Text(
               'Пропустить и перейти к меню',
             ),
           ),

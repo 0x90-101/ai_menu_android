@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,7 +30,7 @@ Future<void> main() async {
 
   await ApiService.loadBaseUrl();
 
-  runApp(const MyApp());
+  runApp(ApiService.baseUrl.isEmpty ? const ServerSetup() : const MyApp());
 }
 
 class MyApp extends StatefulWidget {
@@ -110,6 +111,31 @@ class _MyAppState extends State<MyApp> {
                 title: 'Ресторан',
                 debugShowCheckedModeBanner: false,
 
+                themeMode: context.select<PreferenceProvider, bool>((p) => p.darkMode)
+                    ? ThemeMode.dark : ThemeMode.light,
+                darkTheme: ThemeData(
+                  useMaterial3: true,
+                  brightness: Brightness.dark,
+                  scaffoldBackgroundColor: const Color(0xFF0D1917),
+                  colorScheme: ColorScheme.fromSeed(
+                    seedColor: const Color(0xFF77D9AE),
+                    brightness: Brightness.dark,
+                    surface: const Color(0xFF182B28),
+                  ),
+                  appBarTheme: const AppBarTheme(
+                    backgroundColor: Color(0xFF133F34),
+                    foregroundColor: Colors.white,
+                    centerTitle: true,
+                  ),
+                  cardTheme: CardThemeData(
+                    color: const Color(0xFF1C332E),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  ),
+                  inputDecorationTheme: InputDecorationTheme(
+                    filled: true, fillColor: const Color(0xFF253E37),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                ),
                 theme: ThemeData(
                   useMaterial3: true,
                   brightness: Brightness.light,
@@ -255,4 +281,66 @@ class _MyAppState extends State<MyApp> {
       },
     );
   }
+}
+/// First launch of a build without --dart-define=API_BASE_URL=...
+class ServerSetup extends StatefulWidget {
+  const ServerSetup({super.key});
+
+  @override
+  State<ServerSetup> createState() => _ServerSetupState();
+}
+
+class _ServerSetupState extends State<ServerSetup> {
+  String url = '';
+  String? error;
+
+  Future<void> connect() async {
+    try {
+      await ApiService.setBaseUrl(url);
+      if (mounted) runApp(const MyApp());
+    } on FormatException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    home: Scaffold(
+      backgroundColor: const Color(0xFFFBF7EC),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.restaurant_menu, size: 52, color: Color(0xFF174B38)),
+            const SizedBox(height: 16),
+            const Text('Сервер ресторана', style: TextStyle(fontSize: 24)),
+            const SizedBox(height: 8),
+            const Text('Введите адрес API вашего ресторана. Ключ GigaChat здесь не нужен.'),
+            const SizedBox(height: 16),
+            TextField(
+              autocorrect: false,
+              keyboardType: TextInputType.url,
+              onChanged: (value) => url = value,
+              decoration: InputDecoration(
+                hintText: 'https://menu.example.org',
+                border: const OutlineInputBorder(),
+                errorText: error,
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (kDebugMode)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.phone_android),
+                label: const Text('Эмулятор • сервер на ПК'),
+                onPressed: () {
+                  url = 'http://10.0.2.2:8000';
+                  connect();
+                },
+              ),
+            FilledButton(onPressed: connect, child: const Text('Сохранить')),
+          ]),
+        ),
+      ),
+    ),
+  );
 }

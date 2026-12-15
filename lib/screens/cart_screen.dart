@@ -165,10 +165,10 @@ class _CartScreenState extends State<CartScreen> {
       canPop: !_isSubmitting,
 
       child: Scaffold(
-        backgroundColor: _cream,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
 
         appBar: AppBar(
-          title: const Text('Корзина'),
+          title: Text('Корзина'),
 
           actions: [
             if (cart.items.isNotEmpty)
@@ -179,7 +179,7 @@ class _CartScreenState extends State<CartScreen> {
                     ? null
                     : () => cart.clearCart(),
 
-                icon: const Icon(
+                icon: Icon(
                   Icons.delete_outline,
                 ),
               ),
@@ -192,19 +192,19 @@ class _CartScreenState extends State<CartScreen> {
             mainAxisSize: MainAxisSize.min,
 
             children: [
-              const Icon(
+              Icon(
                 Icons.shopping_cart_outlined,
                 size: 78,
-                color: _forest,
+                color: Theme.of(context).colorScheme.primary,
               ),
 
               const SizedBox(height: 18),
 
-              const Text(
+              Text(
                 'Ваша корзина пуста',
 
                 style: TextStyle(
-                  color: _forest,
+                  color: Theme.of(context).colorScheme.primary,
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
@@ -212,7 +212,7 @@ class _CartScreenState extends State<CartScreen> {
 
               const SizedBox(height: 10),
 
-              const Text(
+              Text(
                 'Добавьте любимые блюда и напитки',
               ),
 
@@ -225,7 +225,7 @@ class _CartScreenState extends State<CartScreen> {
                       '/menu',
                     ),
 
-                child: const Text(
+                child: Text(
                   'Перейти в меню',
                 ),
               ),
@@ -247,7 +247,7 @@ class _CartScreenState extends State<CartScreen> {
 
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.shopping_bag_outlined,
                     color: Color(0xFFFFD35A),
                     size: 42,
@@ -261,7 +261,7 @@ class _CartScreenState extends State<CartScreen> {
                       CrossAxisAlignment.start,
 
                       children: [
-                        const Text(
+                        Text(
                           'Ваш заказ',
 
                           style: TextStyle(
@@ -275,7 +275,7 @@ class _CartScreenState extends State<CartScreen> {
                         Text(
                           '$totalQuantity шт.',
 
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Colors.white70,
                           ),
                         ),
@@ -289,8 +289,7 @@ class _CartScreenState extends State<CartScreen> {
             const SizedBox(height: 20),
 
             for (final item in cart.items)
-              Card(
-                color: Colors.white,
+              Card(color: Theme.of(context).colorScheme.surface,
                 margin: const EdgeInsets.only(
                   bottom: 12,
                 ),
@@ -327,7 +326,7 @@ class _CartScreenState extends State<CartScreen> {
                                   item.dish.name,
 
                                   style:
-                                  const TextStyle(
+                                  TextStyle(
                                     fontWeight:
                                     FontWeight.bold,
                                     fontSize: 16,
@@ -345,7 +344,7 @@ class _CartScreenState extends State<CartScreen> {
                                       : 'Блюдо',
 
                                   style:
-                                  const TextStyle(
+                                  TextStyle(
                                     color: Colors.grey,
                                     fontSize: 12,
                                   ),
@@ -365,8 +364,8 @@ class _CartScreenState extends State<CartScreen> {
                               '${item.totalPrice.toStringAsFixed(2)} ₽',
 
                               style:
-                              const TextStyle(
-                                color: _forest,
+                              TextStyle(
+                                color: Theme.of(context).colorScheme.primary,
                                 fontSize: 18,
                                 fontWeight:
                                 FontWeight.bold,
@@ -383,7 +382,7 @@ class _CartScreenState extends State<CartScreen> {
                               item.quantity - 1,
                             ),
 
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.remove_circle_outline,
                             ),
                           ),
@@ -403,7 +402,7 @@ class _CartScreenState extends State<CartScreen> {
                               item.dish,
                             ),
 
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.add_circle_outline,
                             ),
                           ),
@@ -416,11 +415,11 @@ class _CartScreenState extends State<CartScreen> {
 
             const SizedBox(height: 10),
 
-            const Text(
+            Text(
               'Номер столика',
 
               style: TextStyle(
-                color: _forest,
+                color: Theme.of(context).colorScheme.primary,
                 fontWeight: FontWeight.bold,
                 fontSize: 17,
               ),
@@ -434,7 +433,7 @@ class _CartScreenState extends State<CartScreen> {
 
               keyboardType: TextInputType.number,
 
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(
                   Icons.table_restaurant,
                 ),
@@ -447,20 +446,19 @@ class _CartScreenState extends State<CartScreen> {
             Container(
               padding: const EdgeInsets.all(20),
 
-              decoration: BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface,
                 borderRadius:
                 BorderRadius.circular(20),
               ),
 
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Итого к оплате',
 
                       style: TextStyle(
-                        color: _forest,
+                        color: Theme.of(context).colorScheme.primary,
                         fontSize: 17,
                       ),
                     ),
@@ -469,8 +467,8 @@ class _CartScreenState extends State<CartScreen> {
                   Text(
                     '${cart.totalPrice.toStringAsFixed(2)} ₽',
 
-                    style: const TextStyle(
-                      color: _forest,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
                     ),
@@ -504,7 +502,7 @@ class _CartScreenState extends State<CartScreen> {
                   strokeWidth: 2,
                 ),
               )
-                  : const Icon(
+                  : Icon(
                 Icons.check_circle_outline,
               ),
 
@@ -517,14 +515,14 @@ class _CartScreenState extends State<CartScreen> {
 
             const SizedBox(height: 12),
 
-            const Text(
+            Text(
               'Заказ будет оформлен после '
                   'подтверждения сервером.',
 
               textAlign: TextAlign.center,
 
               style: TextStyle(
-                color: Colors.black54,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 12,
               ),
             ),

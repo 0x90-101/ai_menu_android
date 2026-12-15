@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 // Сервис API — единая точка всех HTTP-запросов к бэкенду.
 // Что делает:
 //   • хранит baseUrl (можно менять через setBaseUrl);
@@ -11,34 +12,46 @@
 import 'dart:convert';                          // jsonEncode/jsonDecode
 import 'package:http/http.dart' as http;        // GET/POST/PUT
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter/material.dart';         // debugPrint
 
 import '../models/dish.dart';
 import '../models/recommendation_request.dart';
 import '../models/auth_request.dart';
 import '../models/cart_item.dart';
 
-class ApiService {
-  // Базовый URL
-  // По умолчанию — localhost (эмулятор Android, Windows, Linux).
-
-  static String _baseUrl = 'https://d3384a94-92b1-4c57-a61c-447e3e1a0f56.tunnel4.com';
-
-  static String get baseUrl => _baseUrl;
-
-  /// Загрузка сохранённого URL из SharedPreferences.
-  /// Вызывается один раз в main() перед runApp().
-static Future<void> loadBaseUrl() async {
-final prefs = await SharedPreferences.getInstance();
-await prefs.setString('server_url', _baseUrl);
+class RecommendationException implements Exception {
+  final String message;
+  const RecommendationException(this.message);
 }
 
-  /// Изменение baseUrl на лету (из настроек или после логина).
-  /// Сохраняется в SharedPreferences — переживает перезапуск.
-  static Future<void> setBaseUrl(String url) async {
-    _baseUrl = url;
+class ApiService {
+  static String _baseUrl = '';
+  static String get baseUrl => _baseUrl;
+
+  static Future<void> loadBaseUrl() async {
+    const configured = String.fromEnvironment('API_BASE_URL');
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('server_url', url);
+    // Do not reuse the previous build's hardcoded public tunnel.
+    final url = configured.isNotEmpty
+        ? configured
+        : prefs.getString('restaurant_api_url') ?? '';
+    if (url.isNotEmpty && (kDebugMode || url != 'http://10.0.2.2:8000')) {
+      await setBaseUrl(url);
+    }
+  }
+
+  static Future<void> setBaseUrl(String url) async {
+    final value = url.trim().replaceFirst(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(value);
+    if (uri == null || (uri.scheme != 'https' && !(kDebugMode && value == 'http://10.0.2.2:8000')) || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      throw const FormatException('Укажите HTTPS-адрес сервера');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString('restaurant_api_url') != value) {
+      await prefs.remove('auth_token');
+      await prefs.setString('restaurant_api_url', value);
+    }
+    _baseUrl = value;
   }
 
   // Рекомендации
@@ -47,6 +60,7 @@ await prefs.setString('server_url', _baseUrl);
   /// Отправляет предпочтения, получает список блюд.
 
   static Future<List<Dish>> getRecommendations({
+    int? budget,
     required List<String> tags,
     required List<String> allergies,
     required List<String> restrictions,
@@ -59,29 +73,32 @@ await prefs.setString('server_url', _baseUrl);
 
     final response = await http.post(
       Uri.parse('$baseUrl/recommendations'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(request.toJson()),
-    );
+      headers: {'Content-Type': 'application/json; charset=utf-8'},
+      body: jsonEncode({...request.toJson(), if (budget != null) 'budget': budget}),
+    ).timeout(const Duration(seconds: 90));
 
-    debugPrint('getRecommendations: ${response.statusCode} ${response.body}');
-
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      final items = data['items'] as List;
-      // Каждый item парсится как Dish — но price будет 0,
-      // потому что в JSON нет 'price'. См. RecommendationsScreen._enrich.
-      return items.map((item) => Dish.fromJson(item)).toList();
-    } else {
-      throw Exception(
-          'Failed to load recommendations: ${response.statusCode}');
+    if (response.statusCode != 200) {
+      if (response.statusCode == 503 &&
+          utf8.decode(response.bodyBytes, allowMalformed: true)
+              .contains('GigaChat не настроен на сервере')) {
+        throw const RecommendationException('GigaChat не настроен на сервере.');
+      }
+      throw const RecommendationException('Сервис рекомендаций временно недоступен.');
     }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    final items = data['items'] as List;
+    return items.map((item) {
+      if (item['price'] is! num || item['id'] is! int) {
+        throw const RecommendationException('Обновите сервер рекомендаций.');
+      }
+      return Dish.fromJson(item);
+    }).where((dish) => dish.isAvailable).toList();
   }
 
   // Меню
 
   /// GET /admin/dishes — полный список блюд.
   /// Используется в MenuScreen, BarScreen (фильтр по categoryName == 'Бар')
-  /// и RecommendationsScreen._enrich (для обогащения рекомендаций ценой).
   static Future<List<Dish>> getAllDishes() async {
     final response = await http.get(
       Uri.parse('$_baseUrl/admin/dishes'),

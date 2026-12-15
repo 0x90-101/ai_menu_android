@@ -115,10 +115,10 @@ class _BarScreenState extends State<BarScreen> {
     final cart = context.watch<CartProvider>();
 
     return Scaffold(
-      backgroundColor: _cream,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
 
       appBar: AppBar(
-        title: const Text('Бар'),
+        title: Text('Бар'),
 
         actions: [
           IconButton(
@@ -131,7 +131,7 @@ class _BarScreenState extends State<BarScreen> {
               clipBehavior: Clip.none,
 
               children: [
-                const Icon(Icons.shopping_cart_outlined),
+                Icon(Icons.shopping_cart_outlined),
 
                 if (cart.itemCount > 0)
                   Positioned(
@@ -146,8 +146,8 @@ class _BarScreenState extends State<BarScreen> {
                       child: Text(
                         '${cart.itemCount}',
 
-                        style: const TextStyle(
-                          color: _forest,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
@@ -160,7 +160,7 @@ class _BarScreenState extends State<BarScreen> {
 
           IconButton(
             onPressed: _reload,
-            icon: const Icon(Icons.refresh),
+            icon: Icon(Icons.refresh),
             tooltip: 'Обновить меню',
           ),
         ],
@@ -172,7 +172,7 @@ class _BarScreenState extends State<BarScreen> {
         builder: (context, snapshot) {
           if (snapshot.connectionState ==
               ConnectionState.waiting) {
-            return const Center(
+            return Center(
               child: CircularProgressIndicator(),
             );
           }
@@ -186,15 +186,15 @@ class _BarScreenState extends State<BarScreen> {
                   mainAxisSize: MainAxisSize.min,
 
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.cloud_off,
                       size: 60,
-                      color: _forest,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
 
                     const SizedBox(height: 16),
 
-                    const Text(
+                    Text(
                       'Не удалось загрузить меню бара',
 
                       textAlign: TextAlign.center,
@@ -216,8 +216,8 @@ class _BarScreenState extends State<BarScreen> {
 
                     FilledButton.icon(
                       onPressed: _reload,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Повторить'),
+                      icon: Icon(Icons.refresh),
+                      label: Text('Повторить'),
                     ),
                   ],
                 ),
@@ -245,7 +245,7 @@ class _BarScreenState extends State<BarScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.cloud_done,
                       color: Colors.green,
                       size: 18,
@@ -253,7 +253,7 @@ class _BarScreenState extends State<BarScreen> {
 
                     const SizedBox(width: 8),
 
-                    const Text(
+                    Text(
                       'Онлайн • данные с сервера',
 
                       style: TextStyle(
@@ -290,7 +290,7 @@ class _BarScreenState extends State<BarScreen> {
                 const SizedBox(height: 12),
 
                 if (drinks.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(30),
 
                     child: Text(

@@ -52,7 +52,7 @@ class HomeScreen extends StatelessWidget {
         .length;
 
     return Scaffold(
-      backgroundColor: _cream,
+      backgroundColor: prefs.darkMode ? null : _cream,
 
       // extendBodyBehindAppBar — hero-блок с градиентом уходит под AppBar.
       // AppBar становится прозрачным, текст на градиенте читается.
@@ -61,19 +61,18 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('Ресторан'),
+        title: const FittedBox(child: Text('Ресторан')),
         actions: [
-          // Домой (сброс стека на первый экран)
+          IconButton(
+            tooltip: prefs.darkMode ? 'Светлая тема' : 'Тёмная тема',
+            icon: Icon(prefs.darkMode ? Icons.light_mode : Icons.dark_mode),
+            onPressed: prefs.toggleTheme,
+          ),
           IconButton(
             tooltip: 'На главный экран',
             icon: const Icon(Icons.home),
-            onPressed: () => Navigator.pushNamedAndRemoveUntil(
-              context,
-              '/',            // → RoleScreen
-                  (_) => false,   // очищаем весь стек
-            ),
+            onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false),
           ),
-
           // Статус заказа (с бейджем активных)
           _badgedIcon(
             icon: Icons.receipt_long,
@@ -153,7 +152,7 @@ class HomeScreen extends StatelessWidget {
             color: const Color(0xFFFFF0D8),
             route: '/recommendations',
             arguments: {
-              'tags': <String>[],
+              'tags': [prefs.diningStyle, if (prefs.visitCategory.isNotEmpty) prefs.visitCategory],
               'allergies': prefs.allergies.toList(),
               'restrictions': [prefs.dietType],
             },
@@ -187,7 +186,7 @@ class HomeScreen extends StatelessWidget {
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   side: const BorderSide(color: _forest),
-                  foregroundColor: _forest,
+                  foregroundColor: Theme.of(context).colorScheme.primary,
                 ),
               ),
             )
@@ -382,7 +381,7 @@ class HomeScreen extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
       child: Material(
-        color: color,
+        color: Theme.of(context).brightness == Brightness.dark ? Color.alphaBlend(color.withAlpha(24), const Color(0xFF18332D)) : color,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -410,24 +409,24 @@ class HomeScreen extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
-                          color: _forest,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: _muted,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right, color: _forest),
+                Icon(Icons.chevron_right, color: _forest),
               ],
             ),
           ),

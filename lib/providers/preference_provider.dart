@@ -10,6 +10,13 @@ class PreferenceProvider extends ChangeNotifier {
   final SharedPreferences _storage;
   final AuthProvider _auth;
 
+  bool get darkMode => _storage.getBool('restaurant_dark') ?? false;
+
+  Future<void> toggleTheme() async {
+    await _storage.setBool('restaurant_dark', !darkMode);
+    notifyListeners();
+  }
+
   String? _accountKey;
 
   int _guestAge = 0;

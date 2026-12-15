@@ -40,10 +40,10 @@ class SurveyScreen extends StatelessWidget {
     context.watch<PreferenceProvider>();
 
     return Scaffold(
-      backgroundColor: _cream,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
 
       appBar: AppBar(
-        title: const Text('Мои предпочтения'),
+        title: Text('Мои предпочтения'),
       ),
 
       body: ListView(
@@ -61,7 +61,7 @@ class SurveyScreen extends StatelessWidget {
 
             child: Column(
               children: [
-                const Icon(
+                Icon(
                   Icons.tune,
                   size: 38,
                   color: Color(0xFFFFD35A),
@@ -69,7 +69,7 @@ class SurveyScreen extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
-                const Text(
+                Text(
                   'Меню специально для вас',
                   textAlign: TextAlign.center,
 
@@ -89,7 +89,7 @@ class SurveyScreen extends StatelessWidget {
 
                   textAlign: TextAlign.center,
 
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white70,
                   ),
                 ),
@@ -99,15 +99,14 @@ class SurveyScreen extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          _sectionTitle(
+          _sectionTitle(context, 
             Icons.cake_outlined,
             'Возраст',
           ),
 
           const SizedBox(height: 10),
 
-          Card(
-            color: Colors.white,
+          Card(color: Theme.of(context).colorScheme.surface,
 
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -125,8 +124,8 @@ class SurveyScreen extends StatelessWidget {
                               ? '${prefs.age} лет'
                               : 'Не указан',
 
-                          style: const TextStyle(
-                            color: _forest,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
                             fontSize: 24,
                             fontWeight:
                             FontWeight.bold,
@@ -135,9 +134,9 @@ class SurveyScreen extends StatelessWidget {
                       ),
 
                       if (auth.isAuthenticated)
-                        const Icon(
+                        Icon(
                           Icons.lock_outline,
-                          color: _forest,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                     ],
                   ),
@@ -145,11 +144,11 @@ class SurveyScreen extends StatelessWidget {
                   const SizedBox(height: 8),
 
                   if (auth.isAuthenticated)
-                    const Text(
+                    Text(
                       'Возраст определяется по дате рождения в аккаунте.',
                     )
                   else ...[
-                    const Text(
+                    Text(
                       'Укажите ваш возраст',
                     ),
 
@@ -175,7 +174,7 @@ class SurveyScreen extends StatelessWidget {
                   ],
 
                   if (!prefs.canOrderAlcohol)
-                    const Text(
+                    Text(
                       'Алкогольные позиции скрыты.',
                       style: TextStyle(
                         color: Colors.orange,
@@ -189,17 +188,17 @@ class SurveyScreen extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          _sectionTitle(
+          _sectionTitle(context, 
             Icons.health_and_safety_outlined,
             'Аллергии и ограничения',
           ),
 
           const SizedBox(height: 6),
 
-          const Text(
+          Text(
             'Отметьте продукты, которые вам нельзя употреблять.',
             style: TextStyle(
-              color: Colors.black54,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
 
@@ -218,9 +217,9 @@ class SurveyScreen extends StatelessWidget {
                   prefs.allergies.contains(item),
 
                   selectedColor:
-                  const Color(0xFFE2ECE4),
+                  Theme.of(context).colorScheme.primaryContainer,
 
-                  backgroundColor: Colors.white,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
 
                   checkmarkColor: _forest,
 
@@ -233,7 +232,7 @@ class SurveyScreen extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          _sectionTitle(
+          _sectionTitle(context, 
             Icons.eco_outlined,
             'Режим питания',
           ),
@@ -260,7 +259,7 @@ class SurveyScreen extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          _sectionTitle(
+          _sectionTitle(context, 
             Icons.restaurant_menu,
             'Стиль приёма пищи',
           ),
@@ -296,9 +295,9 @@ class SurveyScreen extends StatelessWidget {
               const Size.fromHeight(52),
             ),
 
-            icon: const Icon(Icons.check),
+            icon: Icon(Icons.check),
 
-            label: const Text(
+            label: Text(
               'Сохранить предпочтения',
             ),
 
@@ -314,9 +313,9 @@ class SurveyScreen extends StatelessWidget {
           const SizedBox(height: 10),
 
           OutlinedButton.icon(
-            icon: const Icon(Icons.auto_awesome),
+            icon: Icon(Icons.auto_awesome),
 
-            label: const Text(
+            label: Text(
               'Подобрать блюда для меня',
             ),
 
@@ -326,7 +325,7 @@ class SurveyScreen extends StatelessWidget {
                 '/recommendations',
 
                 arguments: {
-                  'tags': <String>[],
+                  'tags': [prefs.diningStyle, if (prefs.visitCategory.isNotEmpty) prefs.visitCategory],
                   'allergies':
                   prefs.allergies.toList(),
                   'restrictions': [
@@ -347,14 +346,14 @@ class SurveyScreen extends StatelessWidget {
               );
             },
 
-            child: const Text('Перейти в бар'),
+            child: Text('Перейти в бар'),
           ),
         ],
       ),
     );
   }
 
-  Widget _sectionTitle(
+  Widget _sectionTitle(BuildContext context, 
       IconData icon,
       String title,
       ) {
@@ -371,8 +370,8 @@ class SurveyScreen extends StatelessWidget {
           child: Text(
             title,
 
-            style: const TextStyle(
-              color: _forest,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
               fontSize: 17,
               fontWeight: FontWeight.bold,
             ),
