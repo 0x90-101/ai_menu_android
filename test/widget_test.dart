@@ -63,6 +63,55 @@ void main() {
     expect(dishes.single.price, 450);
   });
 
+  testWidgets('budget keeps each affordable recommendation without allergies', (
+    tester,
+  ) async {
+    await ApiService.setBaseUrl('http://10.0.2.2:8000');
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider(create: (_) => CartProvider()),
+              ChangeNotifierProvider(
+                create: (_) => PreferenceProvider(prefs, AuthProvider(prefs)),
+              ),
+            ],
+            child: const MaterialApp(
+              home: RecommendationsScreen(
+                tags: [],
+                allergies: [],
+                restrictions: [],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Суп'), findsOneWidget);
+        expect(find.text('Салат'), findsOneWidget);
+        expect(find.text('Стейк'), findsOneWidget);
+
+        await tester.tap(find.text('500 ₽').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Суп'), findsOneWidget);
+        expect(find.text('Салат'), findsOneWidget);
+        expect(find.text('Стейк'), findsNothing);
+        expect(calls, 1);
+      },
+      () => MockClient((req) async {
+        calls++;
+        return http.Response.bytes(
+          utf8.encode(
+            '{"items":[{"id":1,"name":"Суп","price":350},{"id":2,"name":"Салат","price":500},{"id":3,"name":"Стейк","price":501}]}',
+          ),
+          200,
+        );
+      }),
+    );
+  });
+
   for (final code in [200, 503]) {
     testWidgets('no demo dishes on empty or unavailable response ($code)', (
       tester,

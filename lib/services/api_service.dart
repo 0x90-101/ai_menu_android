@@ -66,7 +66,6 @@ class ApiService {
   /// Отправляет предпочтения, получает список блюд.
 
   static Future<List<Dish>> getRecommendations({
-    int? budget,
     required List<String> tags,
     required List<String> allergies,
     required List<String> restrictions,
@@ -81,10 +80,7 @@ class ApiService {
         .post(
           Uri.parse('$baseUrl/recommendations'),
           headers: {'Content-Type': 'application/json; charset=utf-8'},
-          body: jsonEncode({
-            ...request.toJson(),
-            if (budget != null) 'budget': budget,
-          }),
+          body: jsonEncode(request.toJson()),
         )
         .timeout(const Duration(seconds: 90));
 

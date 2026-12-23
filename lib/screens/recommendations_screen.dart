@@ -40,7 +40,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   }
 
   Future<List<Dish>> _load() => ApiService.getRecommendations(
-    budget: budget,
     tags: widget.tags,
     allergies: widget.allergies,
     restrictions: widget.restrictions,
@@ -82,7 +81,7 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Бюджет на всю подборку',
+                  'Бюджет на одно блюдо',
                   style: TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w600,
@@ -119,7 +118,6 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                               if (budget == limit) return;
                               setState(() {
                                 budget = limit;
-                                _future = _load();
                               });
                             },
                           ),
@@ -166,7 +164,9 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                     ),
                   );
                 }
-                final filtered = snap.data!.where(prefs.isAllowed).toList();
+                final limit = budget;
+                final filtered = snap.data!.where((dish) =>
+                    (limit == null || dish.price <= limit) && prefs.isAllowed(dish)).toList();
 
                 if (filtered.isEmpty) {
                   return const Center(
