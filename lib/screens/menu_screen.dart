@@ -60,15 +60,22 @@ class _MenuScreenState extends State<MenuScreen> {
       final dishes = await ApiService.getAllDishes();
       // Убираем напитки из бара — у них свой экран
       final cooked =
-      dishes.where((d) => d.categoryName != 'Бар').toList();
+          dishes
+              .where(
+                (d) => (d.categoryName ?? '').trim().toLowerCase() != 'бар',
+              )
+              .toList();
       if (cooked.isNotEmpty) {
         return _MenuData(dishes: cooked, online: true);
       }
-    } catch (_) {
-    }
+    } catch (_) {}
     return _MenuData(
       dishes:
-      demoDishes.where((d) => d.categoryName != 'Бар').toList(),
+          demoDishes
+              .where(
+                (d) => (d.categoryName ?? '').trim().toLowerCase() != 'бар',
+              )
+              .toList(),
       online: false,
     );
   }
@@ -143,46 +150,67 @@ class _MenuScreenState extends State<MenuScreen> {
           // Это та же логика, что в BarScreen и RecommendationsScreen —
           // единая точка правды.
           final available =
-          data.dishes.where((d) => d.isAvailable && prefs.isAllowed(d)).toList();
+              data.dishes
+                  .where((d) => d.isAvailable && prefs.isAllowed(d))
+                  .toList();
 
           // Категории для чипов
           // Set гарантирует уникальность, потом toList() — для ListView.
           // 'Все' — всегда первый.
-          final categories = <String>{
-            'Все',
-            ...available.map((d) => d.categoryName ?? 'Прочее'),
-          }.toList();
+          final categories =
+              <String>{
+                'Все',
+                ...available.map((d) => _displayCategory(d.categoryName)),
+              }.toList();
 
           // Фильтр по выбранной категории
-          final filtered = available.where((d) =>
-              (_filter == 'Все' || (d.categoryName ?? 'Прочее') == _filter) &&
-              '${d.name} ${d.description}'.toLowerCase().contains(_query)).toList();
-          if (_byPrice) filtered.sort((a,b) => a.price.compareTo(b.price));
+          final filtered =
+              available
+                  .where(
+                    (d) =>
+                        (_filter == 'Все' ||
+                            _displayCategory(d.categoryName) == _filter) &&
+                        '${d.name} ${d.description}'.toLowerCase().contains(
+                          _query,
+                        ),
+                  )
+                  .toList();
+          if (_byPrice) filtered.sort((a, b) => a.price.compareTo(b.price));
 
           return Column(
             children: [
               Container(
                 margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: const Color(0xFF123E33),
-                  borderRadius: BorderRadius.circular(22)),
-                child: Row(children: [
-                  Expanded(child: TextField(
-                    onChanged: (q) => setState(() => _query = q.trim().toLowerCase()),
-                    decoration: InputDecoration(
-                      hintText: 'Блюдо или ингредиент',
-                      prefixIcon: Icon(Icons.search),
-                      filled: true, fillColor: Theme.of(context).colorScheme.surface,
-                      isDense: true,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF123E33),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        onChanged:
+                            (q) =>
+                                setState(() => _query = q.trim().toLowerCase()),
+                        decoration: InputDecoration(
+                          hintText: 'Блюдо или ингредиент',
+                          prefixIcon: Icon(Icons.search),
+                          filled: true,
+                          fillColor: Theme.of(context).colorScheme.surface,
+                          isDense: true,
+                        ),
+                      ),
                     ),
-                  )),
-                  IconButton(
-                    tooltip: _byPrice ? 'Исходный порядок' : 'Сначала дешевле',
-                    color: _byPrice ? const Color(0xFFFFD35A) : Colors.white,
-                    icon: const Icon(Icons.sort),
-                    onPressed: () => setState(() => _byPrice = !_byPrice),
-                  ),
-                ]),
+                    IconButton(
+                      tooltip:
+                          _byPrice ? 'Исходный порядок' : 'Сначала дешевле',
+                      color: _byPrice ? const Color(0xFFFFD35A) : Colors.white,
+                      icon: const Icon(Icons.sort),
+                      onPressed: () => setState(() => _byPrice = !_byPrice),
+                    ),
+                  ],
+                ),
               ),
               // Бейдж режима + счётчик блюд
               Padding(
@@ -199,15 +227,16 @@ class _MenuScreenState extends State<MenuScreen> {
                       data.online ? 'Онлайн' : 'Демо-режим',
                       style: TextStyle(
                         fontSize: 12,
-                        color:
-                        data.online ? Colors.green : Colors.orange,
+                        color: data.online ? Colors.green : Colors.orange,
                       ),
                     ),
                     const Spacer(),
                     Text(
                       'Найдено: ${filtered.length}',
                       style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF817C82)),
+                        fontSize: 12,
+                        color: Color(0xFF817C82),
+                      ),
                     ),
                   ],
                 ),
@@ -222,8 +251,7 @@ class _MenuScreenState extends State<MenuScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   itemCount: categories.length,
-                  separatorBuilder: (_, __) =>
-                  const SizedBox(width: 8),
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
                   itemBuilder: (_, i) {
                     final c = categories[i];
                     final sel = c == _filter;
@@ -233,9 +261,7 @@ class _MenuScreenState extends State<MenuScreen> {
                       onSelected: (_) => setState(() => _filter = c),
                       selectedColor: const Color(0xFF174B38),
                       labelStyle: TextStyle(
-                        color: sel
-                            ? Colors.white
-                            : const Color(0xFF174B38),
+                        color: sel ? Colors.white : const Color(0xFF174B38),
                         fontWeight: FontWeight.w600,
                         fontSize: 13,
                       ),
@@ -250,22 +276,22 @@ class _MenuScreenState extends State<MenuScreen> {
               // ListView.builder — ленивая отрисовка, оптимизирован
               // для длинных списков.
               Expanded(
-                child: filtered.isEmpty
-                    ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Подходящих блюд не найдено.\nИзмените анкету.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                )
-                    : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  itemCount: filtered.length,
-                  itemBuilder: (_, i) =>
-                      DishCard(dish: filtered[i]),
-                ),
+                child:
+                    filtered.isEmpty
+                        ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text(
+                              'Подходящих блюд не найдено.\nИзмените анкету.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+                        : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          itemCount: filtered.length,
+                          itemBuilder: (_, i) => DishCard(dish: filtered[i]),
+                        ),
               ),
             ],
           );
@@ -284,4 +310,22 @@ class _MenuData {
   final bool online;
 
   _MenuData({required this.dishes, required this.online});
+}
+
+String _displayCategory(String? value) {
+  final normalized = (value ?? '').trim().toLowerCase();
+  switch (normalized) {
+    case 'завтрак':
+      return 'Завтрак';
+    case 'обед':
+      return 'Обед';
+    case 'ужин':
+      return 'Ужин';
+    case 'прочее':
+      return 'Прочее';
+    case 'бар':
+      return 'Бар';
+    default:
+      return 'Прочее';
+  }
 }

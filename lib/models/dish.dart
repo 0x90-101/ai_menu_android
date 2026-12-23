@@ -106,8 +106,16 @@ class Dish {
       // int или double — безопасно приводим к double
       price = (json['price'] as num).toDouble();
     } else if (json['price'] is String) {
-      // Строка "450.00" — парсим, при ошибке 0.0
-      price = double.tryParse(json['price']) ?? 0.0;
+      // Терпимо к форматам БД/1С: "450,00 руб.", пробелы и символ ₽.
+      final raw =
+          json['price']
+              .replaceAll('\u00a0', '')
+              .replaceAll(' ', '')
+              .replaceAll('₽', '')
+              .replaceAll('руб.', '')
+              .replaceAll(',', '.')
+              .trim();
+      price = double.tryParse(raw) ?? 0.0;
     }
 
     return Dish(
@@ -116,7 +124,7 @@ class Dish {
       description: json['description'] as String? ?? '',
       price: price,
       isAvailable: json['is_available'] as bool? ?? true,
-      categoryName: json['category_name'] as String?,
+      categoryName: json['category_name']?.toString(),
       // tags может прийти как List<dynamic> — приводим к List<String>
       tags: (json['tags'] as List?)?.cast<String>() ?? const [],
       alcohol: json['alcohol'] as bool? ?? false,

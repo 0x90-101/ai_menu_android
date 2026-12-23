@@ -60,136 +60,178 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             // Пересоздаём _future → FutureBuilder заново запрашивает сервер.
-            onPressed: () => setState(() => _future = _load()),
+            onPressed: () {
+              setState(() {
+                _future = _load();
+              });
+            },
             tooltip: 'Обновить',
           ),
         ],
       ),
-      body: Column(children: [
-        Container(
-          margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: const Color(0xFF123E33),
-            borderRadius: BorderRadius.circular(22)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Бюджет на всю подборку', style: TextStyle(
-              color: Colors.white, fontWeight: FontWeight.w600, fontSize: 17)),
-            const SizedBox(height: 10),
-            SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(
-              children: [for (final limit in <int?>[null, 300, 500, 800, 1200, 2000])
-                Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(
-                  label: Text(limit == null ? 'Любой' : '$limit ₽'),
-                  selectedColor: const Color(0xFFFFD35A),
-                  labelStyle: TextStyle(color: budget == limit ? const Color(0xFF153E34) : Theme.of(context).colorScheme.onSurface),
-                  selected: budget == limit,
-                  showCheckmark: false,
-                  onSelected: (_) {
-                    if (budget == limit) return;
-                    setState(() {
-                      budget = limit;
-                      _future = _load();
-                    });
-                  },
-                )),
-              ],
-            )),
-          ]),
-        ),
-        Expanded(child: FutureBuilder<List<Dish>>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snap.hasError) {
-            final error = snap.error;
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      error is RecommendationException
-                          ? error.message
-                          : 'Не удалось получить рекомендации. Проверьте соединение.',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => setState(() => _future = _load()),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Повторить'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-          final filtered = snap.data!.where(prefs.isAllowed).toList();
-
-          if (filtered.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Нет блюд под выбранный бюджет и ограничения. Уточните состав у персонала.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            );
-          }
-
-          return ListView(
+      body: Column(
+        children: [
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                'Подборка GigaChat  ·  ${filtered.fold<double>(0, (sum, d) => sum + d.price).toStringAsFixed(2)} ₽',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
-              if (widget.allergies.isNotEmpty)
+            decoration: BoxDecoration(
+              color: const Color(0xFF123E33),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 const Text(
-                  'При аллергии уточните состав и условия приготовления у персонала.',
-                ),
-              const SizedBox(height: 10),
-              ...filtered.map((d) => DishCard(dish: d)),
-
-              // Плашка корзины
-              // Появляется только когда в корзине есть товары.
-              // Показывает: количество, сумму, кнопку «Оформить».
-              if (cart.itemCount > 0)
-                Card(
-                  margin: const EdgeInsets.only(top: 12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('Корзина: ${cart.itemCount} шт.'),
-                        Text(
-                          '${cart.totalPrice.toStringAsFixed(0)} ₽',
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        FilledButton(
-                          onPressed:
-                              () => Navigator.pushNamed(context, '/cart'),
-                          child: const Text('Оформить'),
-                        ),
-                      ],
-                    ),
+                  'Бюджет на всю подборку',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 17,
                   ),
                 ),
-            ],
-          );
-        },
-      )),
-      ]),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final limit in <int?>[
+                        null,
+                        300,
+                        500,
+                        800,
+                        1200,
+                        2000,
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(limit == null ? 'Любой' : '$limit ₽'),
+                            selectedColor: const Color(0xFFFFD35A),
+                            labelStyle: TextStyle(
+                              color:
+                                  budget == limit
+                                      ? const Color(0xFF153E34)
+                                      : Theme.of(context).colorScheme.onSurface,
+                            ),
+                            selected: budget == limit,
+                            showCheckmark: false,
+                            onSelected: (_) {
+                              if (budget == limit) return;
+                              setState(() {
+                                budget = limit;
+                                _future = _load();
+                              });
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<Dish>>(
+              future: _future,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snap.hasError) {
+                  final error = snap.error;
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            error is RecommendationException
+                                ? error.message
+                                : 'Не удалось получить рекомендации. Проверьте соединение.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: () {
+                              setState(() {
+                                _future = _load();
+                              });
+                            },
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Повторить'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                final filtered = snap.data!.where(prefs.isAllowed).toList();
+
+                if (filtered.isEmpty) {
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Нет блюд под выбранный бюджет и ограничения. Уточните состав у персонала.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
+
+                return ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Text(
+                      'Подборка GigaChat  ·  ${filtered.fold<double>(0, (sum, d) => sum + d.price).toStringAsFixed(2)} ₽',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                    if (widget.allergies.isNotEmpty)
+                      const Text(
+                        'При аллергии уточните состав и условия приготовления у персонала.',
+                      ),
+                    const SizedBox(height: 10),
+                    ...filtered.map((d) => DishCard(dish: d)),
+
+                    // Плашка корзины
+                    // Появляется только когда в корзине есть товары.
+                    // Показывает: количество, сумму, кнопку «Оформить».
+                    if (cart.itemCount > 0)
+                      Card(
+                        margin: const EdgeInsets.only(top: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Корзина: ${cart.itemCount} шт.'),
+                              Text(
+                                '${cart.totalPrice.toStringAsFixed(0)} ₽',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              FilledButton(
+                                onPressed:
+                                    () => Navigator.pushNamed(context, '/cart'),
+                                child: const Text('Оформить'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

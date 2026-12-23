@@ -9,8 +9,8 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 //   • оплата: getPaymentQrCode, payOrder;
 //   • отзывы: submitReview.
 
-import 'dart:convert';                          // jsonEncode/jsonDecode
-import 'package:http/http.dart' as http;        // GET/POST/PUT
+import 'dart:convert'; // jsonEncode/jsonDecode
+import 'package:http/http.dart' as http; // GET/POST/PUT
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/dish.dart';
@@ -31,9 +31,10 @@ class ApiService {
     const configured = String.fromEnvironment('API_BASE_URL');
     final prefs = await SharedPreferences.getInstance();
     // Do not reuse the previous build's hardcoded public tunnel.
-    final url = configured.isNotEmpty
-        ? configured
-        : prefs.getString('restaurant_api_url') ?? '';
+    final url =
+        configured.isNotEmpty
+            ? configured
+            : prefs.getString('restaurant_api_url') ?? '';
     if (url.isNotEmpty && (kDebugMode || url != 'http://10.0.2.2:8000')) {
       await setBaseUrl(url);
     }
@@ -42,9 +43,14 @@ class ApiService {
   static Future<void> setBaseUrl(String url) async {
     final value = url.trim().replaceFirst(RegExp(r'/+$'), '');
     final uri = Uri.tryParse(value);
-    if (uri == null || (uri.scheme != 'https' && !(kDebugMode && value == 'http://10.0.2.2:8000')) || uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
-      throw const FormatException('Укажите HTTPS-адрес сервера');
+    if (uri == null ||
+        (uri.scheme != 'http' &&
+            !(kDebugMode && value == 'http://10.0.2.2:8000')) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw const FormatException('Укажите HTTP-адрес сервера');
     }
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getString('restaurant_api_url') != value) {
@@ -71,28 +77,47 @@ class ApiService {
       restrictions: restrictions,
     );
 
-    final response = await http.post(
-      Uri.parse('$baseUrl/recommendations'),
-      headers: {'Content-Type': 'application/json; charset=utf-8'},
-      body: jsonEncode({...request.toJson(), if (budget != null) 'budget': budget}),
-    ).timeout(const Duration(seconds: 90));
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/recommendations'),
+          headers: {'Content-Type': 'application/json; charset=utf-8'},
+          body: jsonEncode({
+            ...request.toJson(),
+            if (budget != null) 'budget': budget,
+          }),
+        )
+        .timeout(const Duration(seconds: 90));
 
     if (response.statusCode != 200) {
       if (response.statusCode == 503 &&
-          utf8.decode(response.bodyBytes, allowMalformed: true)
+          utf8
+              .decode(response.bodyBytes, allowMalformed: true)
               .contains('GigaChat не настроен на сервере')) {
         throw const RecommendationException('GigaChat не настроен на сервере.');
       }
-      throw const RecommendationException('Сервис рекомендаций временно недоступен.');
+      throw const RecommendationException(
+        'Сервис рекомендаций временно недоступен.',
+      );
     }
     final data = jsonDecode(utf8.decode(response.bodyBytes));
     final items = data['items'] as List;
-    return items.map((item) {
-      if (item['price'] is! num || item['id'] is! int) {
-        throw const RecommendationException('Обновите сервер рекомендаций.');
-      }
-      return Dish.fromJson(item);
-    }).where((dish) => dish.isAvailable).toList();
+    return items
+        .map((item) {
+          if (item is! Map) {
+            throw const RecommendationException(
+              'Некорректное блюдо в ответе сервера.',
+            );
+          }
+          final dish = Dish.fromJson(Map<String, dynamic>.from(item));
+          if (dish.id <= 0 || !dish.price.isFinite || dish.price < 0) {
+            throw const RecommendationException(
+              'Обновите сервер рекомендаций.',
+            );
+          }
+          return dish;
+        })
+        .where((dish) => dish.isAvailable)
+        .toList();
   }
 
   // Меню
@@ -105,7 +130,13 @@ class ApiService {
       headers: {'Content-Type': 'application/json'},
     );
     if (response.statusCode == 200) {
-      final List<dynamic> data = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      final List<dynamic> data =
+          decoded is List
+              ? decoded
+              : (decoded is Map && decoded['dishes'] is List
+                  ? decoded['dishes'] as List
+                  : const []);
       return data.map((json) => Dish.fromJson(json)).toList();
     } else {
       throw Exception('Failed to load dishes: ${response.statusCode}');
@@ -117,8 +148,11 @@ class ApiService {
   /// POST /auth/register — регистрация пользователя.
   /// При 200 — AuthResponse (токен + userId).
 
-  static Future<AuthResponse> register(String email, String password,
-      {String? birthDate}) async {
+  static Future<AuthResponse> register(
+    String email,
+    String password, {
+    String? birthDate,
+  }) async {
     final response = await http.post(
       Uri.parse('$_baseUrl/auth/register'),
       headers: {'Content-Type': 'application/json'},
@@ -170,7 +204,8 @@ class ApiService {
   /// Возвращает Map с данными гостя (guest_id, db_order_id и т.д.).
   /// Используется в сценарии «гость за столиком».
   static Future<Map<String, dynamic>> registerGuest(
-      GuestRegisterRequest request) async {
+    GuestRegisterRequest request,
+  ) async {
     final response = await http.post(
       Uri.parse('$_baseUrl/mobile/guest/register'),
       headers: {'Content-Type': 'application/json'},
@@ -201,21 +236,20 @@ class ApiService {
   /// Сейчас BarScreen использует getAllDishes + фильтр по категории.
 
   static Future<List<dynamic>> getAllDrinks() async {
-    final response = await http.get(
-      Uri.parse('$_baseUrl/mobile/menu/drinks'),
-      headers: {'Content-Type': 'application/json'},
-    ).timeout(const Duration(seconds: 15));
+    final response = await http
+        .get(
+          Uri.parse('$_baseUrl/mobile/menu/drinks'),
+          headers: {'Content-Type': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 15));
 
     if (response.statusCode != 200) {
-      throw Exception(
-        'Ошибка загрузки бара: ${response.statusCode}',
-      );
+      throw Exception('Ошибка загрузки бара: ${response.statusCode}');
     }
 
     final data = jsonDecode(response.body);
 
-    if (data['success'] != true ||
-        data['drinks'] is! List) {
+    if (data['success'] != true || data['drinks'] is! List) {
       throw Exception('Некорректный ответ сервера');
     }
 
@@ -267,28 +301,16 @@ class ApiService {
 
       if (isBar) {
         if (dish.id >= 0) {
-          throw Exception(
-            'Обновите меню бара перед заказом',
-          );
+          throw Exception('Обновите меню бара перед заказом');
         }
 
-        barItemIds.addAll(
-          List<int>.filled(
-            item.quantity,
-            dish.id.abs(),
-          ),
-        );
+        barItemIds.addAll(List<int>.filled(item.quantity, dish.id.abs()));
       } else {
         if (dish.id <= 0) {
           throw Exception('Некорректный ID блюда');
         }
 
-        dishIds.addAll(
-          List<int>.filled(
-            item.quantity,
-            dish.id,
-          ),
-        );
+        dishIds.addAll(List<int>.filled(item.quantity, dish.id));
       }
 
       expectedItems.add({
@@ -299,30 +321,29 @@ class ApiService {
       });
     }
 
-    final response = await http.post(
-      Uri.parse('$_baseUrl/orders/'),
+    final response = await http
+        .post(
+          Uri.parse('$_baseUrl/orders/'),
 
-      headers: {
-        'Content-Type': 'application/json',
+          headers: {
+            'Content-Type': 'application/json',
 
-        if (token != null && token.isNotEmpty)
-          'Authorization': 'Bearer $token',
-      },
+            if (token != null && token.isNotEmpty)
+              'Authorization': 'Bearer $token',
+          },
 
-      body: jsonEncode({
-        if (userId != null)
-          'user_id': userId,
+          body: jsonEncode({
+            if (userId != null) 'user_id': userId,
 
-        'table_number': tableNumber,
-        'dish_ids': dishIds,
-        'bar_item_ids': barItemIds,
-        'expected_items': expectedItems,
-      }),
-    ).timeout(const Duration(seconds: 20));
+            'table_number': tableNumber,
+            'dish_ids': dishIds,
+            'bar_item_ids': barItemIds,
+            'expected_items': expectedItems,
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
 
-    final data = jsonDecode(
-      utf8.decode(response.bodyBytes),
-    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
 
     if (response.statusCode != 200) {
       throw Exception(
@@ -332,23 +353,17 @@ class ApiService {
       );
     }
 
-    if (data is! Map ||
-        data['success'] != true) {
+    if (data is! Map || data['success'] != true) {
       throw Exception('Заказ не подтверждён сервером');
     }
 
-    final orderId = int.tryParse(
-      data['db_order_id'].toString(),
-    );
+    final orderId = int.tryParse(data['db_order_id'].toString());
 
     if (orderId == null) {
       throw Exception('Сервер не вернул ID заказа');
     }
 
-    return {
-      ...Map<String, dynamic>.from(data),
-      'id': orderId,
-    };
+    return {...Map<String, dynamic>.from(data), 'id': orderId};
   }
 
   /// POST /mobile/guest/order/update — обновление гостевого заказа.
@@ -372,7 +387,9 @@ class ApiService {
   /// Возвращает статус, сумму, состав — используется в OrderProvider
   /// для refreshOrderStatus (когда нужно обновить статус с сервера).
   static Future<Map<String, dynamic>> getOrderDetails(
-      int orderId, String token) async {
+    int orderId,
+    String token,
+  ) async {
     final response = await http.get(
       Uri.parse('$_baseUrl/orders/$orderId'),
       headers: {
@@ -420,7 +437,11 @@ class ApiService {
   /// Вызывается из OrdersHistoryScreen._submitReview().
   /// Требует авторизации (Bearer token).
   static Future<void> submitReview(
-      int orderId, int rating, String comment, String token) async {
+    int orderId,
+    int rating,
+    String comment,
+    String token,
+  ) async {
     final response = await http.post(
       Uri.parse('$_baseUrl/reviews/'),
       headers: {
