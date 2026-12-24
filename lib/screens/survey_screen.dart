@@ -3,19 +3,41 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/preference_provider.dart';
+import '../services/api_service.dart';
 
-class SurveyScreen extends StatelessWidget {
+class SurveyScreen extends StatefulWidget {
   const SurveyScreen({super.key});
+
+  @override
+  State<SurveyScreen> createState() => _SurveyScreenState();
+}
+
+class _SurveyScreenState extends State<SurveyScreen> {
 
   static const _forest = Color(0xFF174B38);
   static const _cream = Color(0xFFFBF7EC);
 
-  static const _allergens = [
-    'Орехи',
-    'Молоко',
-    'Рыба',
-    'Глютен',
+  List<Map<String, String>> _allergens = const [
+    {'name': 'Орехи', 'description': ''},
+    {'name': 'Молоко', 'description': ''},
+    {'name': 'Рыба', 'description': ''},
+    {'name': 'Глютен', 'description': ''},
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAllergies();
+  }
+
+  Future<void> _loadAllergies() async {
+    try {
+      final values = await ApiService.getAllergies();
+      if (mounted && values.isNotEmpty) setState(() => _allergens = values);
+    } catch (_) {
+      // Оставляем встроенный список, если приложение временно без сервера.
+    }
+  }
 
   static const _diets = [
     'Обычное',
@@ -210,11 +232,23 @@ class SurveyScreen extends StatelessWidget {
 
             children: [
               for (final item in _allergens)
-                FilterChip(
-                  label: Text(item),
+                Tooltip(
+                  message: (item['description'] ?? '').isEmpty
+                      ? 'Описание для этой аллергии пока не добавлено.'
+                      : item['description']!,
+                  waitDuration: const Duration(milliseconds: 350),
+                  showDuration: const Duration(seconds: 5),
+                  child: GestureDetector(
+                    onLongPress: () => _showAllergyDescription(
+                      context,
+                      item['name'] ?? '',
+                      item['description'] ?? '',
+                    ),
+                    child: FilterChip(
+                  label: Text(item['name'] ?? ''),
 
                   selected:
-                  prefs.allergies.contains(item),
+                  prefs.allergies.contains(item['name']),
 
                   selectedColor:
                   Theme.of(context).colorScheme.primaryContainer,
@@ -224,8 +258,10 @@ class SurveyScreen extends StatelessWidget {
                   checkmarkColor: _forest,
 
                   onSelected: (_) {
-                    prefs.toggleAllergy(item);
+                    prefs.toggleAllergy(item['name'] ?? '');
                   },
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -378,6 +414,25 @@ class SurveyScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  void _showAllergyDescription(BuildContext context, String name, String description) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            Text(description.isEmpty ? 'Описание для этой аллергии пока не добавлено.' : description),
+          ],
+        ),
+      ),
     );
   }
 }

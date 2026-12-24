@@ -27,6 +27,23 @@ class ApiService {
   static String _baseUrl = '';
   static String get baseUrl => _baseUrl;
 
+  static Future<List<Map<String, String>>> getAllergies() async {
+    final response = await http.get(
+      Uri.parse('$_baseUrl/allergies'),
+      headers: {'Content-Type': 'application/json'},
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Не удалось загрузить справочник аллергий');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (data is! List) return const [];
+    return data.whereType<Map>().map((item) => {
+      'id': item['id'].toString(),
+      'name': item['name']?.toString() ?? '',
+      'description': item['description']?.toString() ?? '',
+    }).where((item) => item['name']!.isNotEmpty).toList();
+  }
+
   static Future<void> loadBaseUrl() async {
     const configured = String.fromEnvironment('API_BASE_URL');
     final prefs = await SharedPreferences.getInstance();
@@ -50,7 +67,7 @@ class ApiService {
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment) {
-      throw const FormatException('Укажите HTTP-адрес сервера');
+       throw const FormatException('Укажите HTTPS-адрес сервера');
     }
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getString('restaurant_api_url') != value) {
