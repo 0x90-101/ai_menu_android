@@ -38,6 +38,15 @@ class Dish {
   /// Может быть null, если сервер не передал категорию.
   final String? categoryName;
 
+  /// Относительный или полный URL изображения, пришедший от backend.
+  /// Сам файл в мобильное приложение не встраивается: Flutter загружает его по URL.
+  final String? imageUrl;
+
+  /// Размеры, заданные администратором. Используются для правильного aspect ratio.
+  final int? imageWidth;
+  final int? imageHeight;
+  final Map<String, String> characteristics;
+
   // Поля для фильтрации и UI
 
   /// Теги блюда. Используются `PreferenceProvider.isAllowed`:
@@ -72,6 +81,10 @@ class Dish {
     required this.price,
     required this.isAvailable,
     this.categoryName,
+    this.imageUrl,
+    this.imageWidth,
+    this.imageHeight,
+    this.characteristics = const {},
     this.tags = const [],
     this.alcohol = false,
     this.ageLimit,
@@ -125,11 +138,25 @@ class Dish {
       price: price,
       isAvailable: json['is_available'] as bool? ?? true,
       categoryName: json['category_name']?.toString(),
+      // Backend обычно возвращает путь вида /static/uploads/dishes/file.png.
+      // Полный адрес будет собран в ApiService.mediaUrl перед Image.network.
+      imageUrl: json['image_url']?.toString(),
+      imageWidth: _toInt(json['image_width']),
+      imageHeight: _toInt(json['image_height']),
+      characteristics: _toStringMap(json['characteristics']),
       // tags может прийти как List<dynamic> — приводим к List<String>
       tags: (json['tags'] as List?)?.cast<String>() ?? const [],
       alcohol: json['alcohol'] as bool? ?? false,
       ageLimit: json['age_limit'] as int?,
       // icon НЕ приходит из JSON — остаётся дефолтным (Icons.restaurant)
     );
+  }
+
+  static int? _toInt(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
+
+  static Map<String, String> _toStringMap(dynamic value) {
+    if (value is! Map) return const {};
+    return value.map((key, item) => MapEntry(key.toString(), item.toString()));
   }
 }

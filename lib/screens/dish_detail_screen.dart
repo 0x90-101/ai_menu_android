@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/dish.dart';
 import '../providers/cart_provider.dart';
+import '../services/api_service.dart';
 
 class DishDetailScreen extends StatelessWidget {
   /// Блюдо, которое показываем.
@@ -34,18 +35,39 @@ class DishDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          // Крупная иконка блюда
-          // Пока сервер не отдаёт фото блюд — показываем иконку.
-          // Когда появится imageUrl — заменим на Image.network с fallback на иконку.
-          Center(
-            child: CircleAvatar(
-              radius: 60,
-              backgroundColor: const Color(0xFFE4E8E6),
-              child: Icon(
-                dish.icon,
-                size: 60,
-                color: const Color(0xFF174B38),
-              ),
+          // Сначала используем сохранённые размеры изображения, чтобы не
+          // искажать фотографию. Если размеры отсутствуют, используем 4:3.
+          AspectRatio(
+            aspectRatio:
+                (dish.imageWidth != null &&
+                        dish.imageHeight != null &&
+                        dish.imageHeight! > 0)
+                    ? dish.imageWidth! / dish.imageHeight!
+                    : 4 / 3,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child:
+                  dish.imageUrl == null
+                      ? Container(
+                        color: const Color(0xFFE4E8E6),
+                        child: Icon(
+                          dish.icon,
+                          size: 80,
+                          color: const Color(0xFF174B38),
+                        ),
+                      )
+                      // Image.network сам скачивает изображение по URL.
+                      // При ошибке загрузки показываем запасную иконку.
+                      : Image.network(
+                        ApiService.mediaUrl(dish.imageUrl)!,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder:
+                            (_, __, ___) => Container(
+                              color: const Color(0xFFE4E8E6),
+                              child: Icon(dish.icon, size: 80),
+                            ),
+                      ),
             ),
           ),
           const SizedBox(height: 18),
@@ -53,20 +75,14 @@ class DishDetailScreen extends StatelessWidget {
           // Название
           Text(
             dish.name,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
 
           // Описание
           Text(
             dish.description,
-            style: const TextStyle(
-              fontSize: 16,
-              color: Color(0xFF817C82),
-            ),
+            style: const TextStyle(fontSize: 16, color: Color(0xFF817C82)),
           ),
           const SizedBox(height: 12),
 
@@ -87,9 +103,30 @@ class DishDetailScreen extends StatelessWidget {
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
-              children: dish.tags
-                  .map((t) => Chip(label: Text(t)))
-                  .toList(),
+              children: dish.tags.map((t) => Chip(label: Text(t))).toList(),
+            ),
+          ],
+
+          if (dish.characteristics.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Text(
+              'Характеристики',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            ...dish.characteristics.entries.map(
+              (entry) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(entry.key)),
+                    Text(
+                      entry.value,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
 
@@ -111,9 +148,7 @@ class DishDetailScreen extends StatelessWidget {
             onPressed: () {
               cart.addToCart(dish);
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('${dish.name} добавлено в корзину'),
-                ),
+                SnackBar(content: Text('${dish.name} добавлено в корзину')),
               );
             },
             icon: const Icon(Icons.add_shopping_cart),
