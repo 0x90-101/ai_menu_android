@@ -165,8 +165,26 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
                   );
                 }
                 final limit = budget;
-                final filtered = snap.data!.where((dish) =>
-                    (limit == null || dish.price <= limit) && prefs.isAllowed(dish)).toList();
+                // The API has already applied the authoritative allergy filter,
+                // including custom allergies created in the admin panel. Keep
+                // the local guard for legacy/demo responses, but don't reject
+                // a server-approved custom-allergy dish because its safety tag
+                // (`без X`) is not the same as the allergy name (`X`).
+                final selectedAllergies = widget.allergies
+                    .map((value) => value.trim().toLowerCase())
+                    .where((value) => value.isNotEmpty)
+                    .toSet();
+                final filtered = snap.data!.where((dish) {
+                  if (limit != null && dish.price > limit) return false;
+                  if (selectedAllergies.isEmpty) return prefs.isAllowed(dish);
+                  final tags = dish.tags
+                      .map((tag) => tag.trim().toLowerCase())
+                      .toSet();
+                  final hasCustomSafetyTag = selectedAllergies.every(
+                    (allergy) => tags.contains('без $allergy'),
+                  );
+                  return hasCustomSafetyTag || prefs.isAllowed(dish);
+                }).toList();
 
                 if (filtered.isEmpty) {
                   return const Center(

@@ -268,9 +268,12 @@ class PreferenceProvider extends ChangeNotifier {
         .toSet();
 
     for (final allergy in _allergies) {
-      if (tags.contains(
-        allergy.trim().toLowerCase(),
-      )) {
+      final normalizedAllergy = allergy.trim().toLowerCase();
+      // The server returns authoritative safety tags for custom allergies:
+      // `без X` and `с X`. Keep the client-side guard consistent with them.
+      if (tags.contains(normalizedAllergy) ||
+          tags.contains('с $normalizedAllergy') ||
+          tags.any((tag) => tag.startsWith('с $normalizedAllergy '))) {
         return false;
       }
     }
